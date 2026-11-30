@@ -1,5 +1,16 @@
 # FruitPlates
 
+> **This is an unofficial fork.** FruitPlates is made by [Fruitdealer1337](https://github.com/Fruitdealer1337/FruitPlates), and the addon is theirs. This fork, based on 0.9.8d-beta, adds personal changes and does less work per frame when many plates are on screen. Report problems with this fork [here](https://github.com/zxxdev/FruitPlates/issues), not to the original author.
+>
+> What it changes, in short (all of it in [CHANGELOG.md](CHANGELOG.md)):
+>
+> - Highlight on the plate under the cursor, and fade on every plate except your target.
+> - A larger, adjustable click area, so plates stacked underneath can be clicked.
+> - Up to four icons in the right priority slot; Earth Shield and Sacred Shield as priority buffs; snares grouped by strength.
+> - Less work per frame in crowded places, and `/fp perf` and `/fp cpu` to measure it in game.
+>
+> The original repository has no license. This fork credits its author, and it will take its downloads down if they ask.
+
 **FruitPlates** is a standalone nameplate addon for **World of Warcraft 3.3.5a / WotLK**, built mainly around arena and PvP enviroment.
 
 In arenas, FruitPlates can show **enemy cast bars, buffs, debuffs, and priority auras without requiring you to target that enemy**. The addon uses trusted arena unit paths where available, so important information can stay visible while you play normally.
