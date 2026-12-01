@@ -8,8 +8,8 @@ Based on FruitPlates 0.9.8d-beta. Your settings carry over: the folder and the s
 
 ### Added
 
-- Highlight on the plate under the cursor, in four styles: Blizzard highlight, selection box, outline glow or brighter bar (General).
-- Fade every plate except your target, with its own alpha (General).
+- Highlight on the plate under the cursor, in four styles: Blizzard highlight, selection box, outline glow or brighter bar (General; on by default).
+- Fade every plate except your target, with its own alpha (General; on by default).
 - Click Area Padding and Plate Hit Height (General): the click area covers the whole bar, and plates stacked underneath can be reached.
 - Plate Update Rate (General): redraw the plates every frame, every 2nd frame (default) or every 3rd.
 - Up to four icons in the right priority slot (was two).
