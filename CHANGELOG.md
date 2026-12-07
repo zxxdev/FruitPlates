@@ -2,6 +2,31 @@
 
 Changes in this fork of [FruitPlates](https://github.com/Fruitdealer1337/FruitPlates) by Fruitdealer1337.
 
+## 1.0.0-fork.1
+
+Based on FruitPlates 1.0.0, as of the author's v1.0.0-AuraHotfix. The folder and the saved variables keep their names. Coming from 0.9.8d-fork.1, check your settings after updating: 1.0.0 reorganised them.
+
+### Added
+
+- Earth Shield (every rank) and the Sacred Shield buff as priority buffs. 1.0.0 lists only the Sacred Shield proc. The in-game aura manager can still move or hide them.
+
+### Changed
+
+- Less work per frame with many plates on screen:
+  - Looking up a GUID by name no longer walks every unit seen in the zone.
+  - Plate names are cleaned once and remembered.
+  - A cast bar keeps a cast in progress instead of rebuilding it on every refresh. The "do not kick" buffs are re-checked five times a second.
+  - The target glow and its frame are sent to the client only when they change.
+- An interrupt lockout is cleared once, when the unit starts a new cast.
+
+### Not carried over from 0.9.8d-fork.1
+
+1.0.0 rewrote most of the addon, so each earlier change was checked against it:
+
+- 1.0.0 does these in its own way: the fade on every plate except your target, priority icons (up to six per group, configurable), and looking up an interrupt only when a cast stops.
+- Planned for a later version of this fork: the highlight on the plate under the cursor.
+- Dropped: Click Area Padding, Plate Hit Height, Plate Update Rate, snares grouped by strength, `/fp perfdeep`, `/fp cpu` and the rest of the first performance pass. 1.0.0 spreads the per-plate work its own way, with a fixed interval and a budget per frame.
+
 ## 0.9.8d-fork.1
 
 Based on FruitPlates 0.9.8d-beta. Your settings carry over: the folder and the saved variables keep their names.
