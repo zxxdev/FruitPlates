@@ -1,6 +1,6 @@
 # FruitPlates
 
-> **This is an unofficial fork.** FruitPlates is made by [Fruitdealer1337](https://github.com/Fruitdealer1337/FruitPlates), and the addon is theirs. This fork is FruitPlates 1.0.0 with a few changes that do less work per frame when many plates are on screen. Report problems with this fork [here](https://github.com/zxxdev/FruitPlates/issues), not to the original author.
+> **This is an unofficial fork.** FruitPlates is made by [Fruitdealer1337](https://github.com/Fruitdealer1337/FruitPlates), and the addon is theirs. This fork is FruitPlates 1.0.0 with a few changes: less work per frame when many plates are on screen, a highlight on the plate under the cursor and a colour for the rounded border. Report problems with this fork [here](https://github.com/zxxdev/FruitPlates/issues), not to the original author.
 >
 > What it changes, in short (all of it in [CHANGELOG.md](CHANGELOG.md)):
 >
@@ -8,6 +8,8 @@
 > - A cast bar keeps a cast in progress instead of rebuilding it on every refresh.
 > - The target glow is sent to the client only when it changes.
 > - Earth Shield (every rank) and Sacred Shield as priority buffs.
+> - The plate under the cursor is highlighted, in one of four styles (General).
+> - The gold border of the Rounded styles can be tinted, black for example (General).
 >
 > Download this fork from its [releases](https://github.com/zxxdev/FruitPlates/releases/latest). The original repository has no license. This fork credits its author, and it will take its downloads down if they ask.
 

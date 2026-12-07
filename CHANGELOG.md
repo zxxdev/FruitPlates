@@ -8,6 +8,8 @@ Based on FruitPlates 1.0.0, as of the author's v1.0.0-AuraHotfix. The folder and
 
 ### Added
 
+- Highlight on the plate under the cursor, carried over from 0.9.8d-fork.1, in the same four styles: Blizzard highlight, selection box, outline glow or brighter bar (General; on by default). The client's own highlight region is now kept shown and invisible instead of hidden, so it keeps telling which plate the cursor is on.
+- Rounded Border Color (General): a tint for the gold border of the Rounded and Rounded with Shadow styles. White keeps the original gold; black makes it black. It is sent to the client only when it changes.
 - Earth Shield (every rank) and the Sacred Shield buff as priority buffs. 1.0.0 lists only the Sacred Shield proc. The in-game aura manager can still move or hide them.
 
 ### Changed
@@ -24,7 +26,6 @@ Based on FruitPlates 1.0.0, as of the author's v1.0.0-AuraHotfix. The folder and
 1.0.0 rewrote most of the addon, so each earlier change was checked against it:
 
 - 1.0.0 does these in its own way: the fade on every plate except your target, priority icons (up to six per group, configurable), and looking up an interrupt only when a cast stops.
-- Planned for a later version of this fork: the highlight on the plate under the cursor.
 - Dropped: Click Area Padding, Plate Hit Height, Plate Update Rate, snares grouped by strength, `/fp perfdeep`, `/fp cpu` and the rest of the first performance pass. 1.0.0 spreads the per-plate work its own way, with a fixed interval and a budget per frame.
 
 ## 0.9.8d-fork.1
