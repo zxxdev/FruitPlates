@@ -950,16 +950,21 @@ function Config:FamilyFromPlateGroup(group)
     return "npc"
 end
 
--- White is the untinted gold, the same as nothing saved.
-function Config:EnsureBorderColorDB(health)
-    if not health then return {r = 1, g = 1, b = 1} end
+-- What the Border Color swatch shows. Nothing saved is the shipped gold art,
+-- shown as its gold; it stays unsaved until a colour is picked, so opening
+-- the page never turns a plate's gold into a tint.
+function Config:GetBorderColorForPicker(health)
+    local c = health and health.borderColor
+    local gold = FP.ROUNDED_BORDER_GOLD
+    if not c then return {r = gold.r, g = gold.g, b = gold.b} end
+    return c
+end
 
+function Config:SetBorderColor(health, r, g, b)
+    if not health then return end
     health.borderColor = health.borderColor or {}
     local c = health.borderColor
-    if tonumber(c.r) == nil then c.r = 1 end
-    if tonumber(c.g) == nil then c.g = 1 end
-    if tonumber(c.b) == nil then c.b = 1 end
-    return c
+    c.r, c.g, c.b = r, g, b
 end
 
 function Config:EnsureMouseoverHighlightDB()
@@ -1211,15 +1216,12 @@ function Config:CreateHealthStyleControls(p, group, y)
             end
         end)
 
-    -- The Rounded styles draw a gold border; this tints it. Classic has no
+    -- The Rounded styles draw a gold border; this colours it. Classic has no
     -- such border, so the picker is off there.
     self:CreateColorPicker(p, "Border Color", nil, 300, y - 70,
-        function() return self:EnsureBorderColorDB(first()) end,
+        function() return self:GetBorderColorForPicker(first()) end,
         function(r, g, b)
-            self:ForEachUnit(group, function(db)
-                local c = self:EnsureBorderColorDB(db.health)
-                c.r, c.g, c.b = r, g, b
-            end)
+            self:ForEachUnit(group, function(db) self:SetBorderColor(db.health, r, g, b) end)
         end,
         function() return FP:GetBarStyle(first().style) == "CLASSIC" end)
 end

@@ -71,21 +71,27 @@ describe("ApplyBarStyle", function()
         end
     end)
 
-    it("keeps the gold art as shipped for white", function()
+    it("keeps the gold art as shipped when nothing is saved", function()
+        FP:ApplyBarStyle(bar, "ROUNDED_CLEAN", false, nil)
+
+        assert.equal("cast", strips[1].path)
+        assert.same({1, 1, 1}, strips[1].color)
+    end)
+
+    it("makes a saved white really white", function()
         color = {r = 1, g = 1, b = 1}
         FP:ApplyBarStyle(bar, "ROUNDED_CLEAN", false, color)
 
-        assert.equal("cast", strips[1].path)
+        assert.equal("cast-white", strips[1].path)
     end)
 
-    it("swaps the art only when the colour crosses white", function()
+    it("swaps the art only between the shipped gold and a saved colour", function()
         FP:ApplyBarStyle(bar, "ROUNDED", false, color)
         color = {r = 1, g = 0, b = 0}
         FP:ApplyBarStyle(bar, "ROUNDED", false, color)
         assert.equal(1, strips[1].calls.SetTexture)
 
-        color = {r = 1, g = 1, b = 1}
-        FP:ApplyBarStyle(bar, "ROUNDED", false, color)
+        FP:ApplyBarStyle(bar, "ROUNDED", false, nil)
         assert.equal(2, strips[1].calls.SetTexture)
         assert.equal("health", strips[1].path)
     end)
@@ -112,11 +118,10 @@ describe("ApplyBarStyle", function()
         color = {r = 1, g = 1, b = 1}
 
         assert.are_not.equal(before, FP:GetRoundedBorderKey(color))
+        assert.are_not.equal(FP:GetRoundedBorderKey(color), FP:GetRoundedBorderKey(nil))
     end)
 
-    it("leaves the original gold when nothing is set", function()
-        color = nil
-
-        assert.same({1, 1, 1}, {FP:GetRoundedBorderColor(color)})
+    it("leaves the original gold untinted when nothing is set", function()
+        assert.same({1, 1, 1, true}, {FP:GetRoundedBorderColor(nil)})
     end)
 end)

@@ -20,15 +20,19 @@ from pathlib import Path
 from PIL import Image
 
 FOLDER = Path("FruitPlates/Media/Textures/Statusbars")
-NAMES = ("RoundedHealthBorder", "RoundedCastBorder")
+# The stroke's red in each file. If the art ever changes, this stops the
+# script rather than scale the copies from a red that is not the stroke's.
+STROKE_RED = {"RoundedHealthBorder": 232, "RoundedCastBorder": 248}
 
 
-def white_copy(image):
+def white_copy(name, image):
     rgba = image.convert("RGBA")
     width, height = rgba.size
     pixels = [rgba.getpixel((x, y)) for y in range(height) for x in range(width)]
 
     stroke = max(r for r, _, _, a in pixels if a >= 250)
+    if stroke != STROKE_RED[name]:
+        raise SystemExit(f"{name}: the stroke's red is {stroke}, not {STROKE_RED[name]}; check the art")
     out = []
     for r, _, _, a in pixels:
         grey = min(255, round(r * 255 / stroke))
@@ -49,10 +53,10 @@ def write_tga(path, width, height, pixels):
 
 
 def main():
-    for name in NAMES:
+    for name in STROKE_RED:
         source = FOLDER / (name + ".blp")
         target = FOLDER / (name + "White.tga")
-        width, height, pixels = white_copy(Image.open(source))
+        width, height, pixels = white_copy(name, Image.open(source))
         write_tga(target, width, height, pixels)
         print(target)
     return 0

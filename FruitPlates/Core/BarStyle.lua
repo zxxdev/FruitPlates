@@ -19,17 +19,22 @@ local function SetClassicBorder(bar, shown)
     bar.borderright[method](bar.borderright)
 end
 
+-- The healthbar art's gold, which the colour picker shows when nothing is saved.
+FP.ROUNDED_BORDER_GOLD = {r = 0.91, g = 0.66, b = 0}
+
 -- Tint for the rounded border art, saved per plate type with the healthbar
--- (health.borderColor). The art is gold; white, or nothing saved, keeps it.
+-- (health.borderColor). Nothing saved keeps the shipped gold art untinted;
+-- the fourth value says so. A saved colour, white included, is that colour.
 function FP:GetRoundedBorderColor(color)
-    if not color then return 1, 1, 1 end
-    return tonumber(color.r) or 1, tonumber(color.g) or 1, tonumber(color.b) or 1
+    if not color then return 1, 1, 1, true end
+    return tonumber(color.r) or 1, tonumber(color.g) or 1, tonumber(color.b) or 1, false
 end
 
 -- Part of the healthbar and castbar layout keys, so a new tint reaches the
 -- plates through the same path as any other layout change.
 function FP:GetRoundedBorderKey(color)
-    local r, g, b = self:GetRoundedBorderColor(color)
+    local r, g, b, shipped = self:GetRoundedBorderColor(color)
+    if shipped then return "gold" end
     return tostring(r) .. "," .. tostring(g) .. "," .. tostring(b)
 end
 
@@ -84,13 +89,13 @@ function FP:ApplyBarStyle(bar, style, castbar, borderColor)
 
     -- The supplied castbar artwork has no outer shadow. Use it for the
     -- clean variant, and the healthbar artwork for the shadowed variant.
-    -- White keeps the gold art as shipped. Any other colour tints the white
-    -- copy instead: the client multiplies, and the gold has almost no blue, so
-    -- tinting the gold turned blue into black. Greying the gold in the client
-    -- (SetDesaturated) is no way round it: a greyed texture loses its tint.
-    local tr, tg, tb = self:GetRoundedBorderColor(borderColor)
-    local tinted = not (tr == 1 and tg == 1 and tb == 1)
-    local path, l, a, b, r, top, bottom, inset = RoundedArt(self, style, tinted)
+    -- Nothing saved keeps the gold art as shipped. A saved colour tints the
+    -- white copy instead, so it shows as picked: the client multiplies, and
+    -- the gold has almost no blue, so tinting the gold turned blue into black.
+    -- Greying the gold in the client (SetDesaturated) is no way round it: a
+    -- greyed texture loses its tint.
+    local tr, tg, tb, shipped = self:GetRoundedBorderColor(borderColor)
+    local path, l, a, b, r, top, bottom, inset = RoundedArt(self, style, not shipped)
 
     local strip = bar._fruitplatesRoundedBorder
     if not strip then

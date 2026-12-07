@@ -215,8 +215,10 @@ function NP:ApplyTotemNameplate(frame, info, db)
     end
     local tinted = false
     if style ~= "CLASSIC" then
+        -- Totems keep the shipped gold: retint a bar left with another colour or art.
         local r, g, b = FP:GetRoundedBorderColor(nil)
         tinted = health._fruitplatesBorderR ~= r or health._fruitplatesBorderG ~= g or health._fruitplatesBorderB ~= b
+            or health._fruitplatesBorderPath ~= (style == "ROUNDED_CLEAN" and FP.media.roundedCastBorder or FP.media.roundedHealthBorder)
     end
     if resized or tinted or (health._fruitplatesBarStyle or "CLASSIC") ~= style then
         FP:ApplyBarStyle(health, style, false)
