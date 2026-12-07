@@ -120,10 +120,23 @@ local function ResolveHoverFrame(module)
     -- this check each of them ran both passes below over every plate: the
     -- cheap one found nothing, and the geometry one then asked the client for
     -- six or more rectangle values per plate, every frame.
+    --
+    -- One exception, measured in game: with the cursor inside your target's
+    -- plate the client often sets no mouseover unit at all. Only that plate is
+    -- asked, with one call, so the target can still be highlighted.
     if not UnitExists("mouseover") then
         hoverFrame = nil
         hoverHeldUntil = 0
-        return nil
+        for frame in pairs(plates) do
+            if frame.isTarget then
+                local plate = frame.GetParent and frame:GetParent()
+                if IsHoverCandidate(frame) and plate and plate.IsMouseOver and plate:IsMouseOver() then
+                    hoverFrame = frame
+                end
+                break
+            end
+        end
+        return hoverFrame
     end
 
     -- Cheap pass first. The client marks exactly one plate, and since the
