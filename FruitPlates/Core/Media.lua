@@ -35,6 +35,9 @@ function FP:InitializeMedia()
         spark = base .. [[Textures\Spark.tga]],
         roundedHealthBorder = base .. [[Textures\Statusbars\RoundedHealthBorder.blp]],
         roundedCastBorder = base .. [[Textures\Statusbars\RoundedCastBorder.blp]],
+        -- White copies of the two, for Border Color (tools/grey-border.py).
+        roundedHealthBorderWhite = base .. [[Textures\Statusbars\RoundedHealthBorderWhite.tga]],
+        roundedCastBorderWhite = base .. [[Textures\Statusbars\RoundedCastBorderWhite.tga]],
         raidIcons = [[Interface\TargetingFrame\UI-RaidTargetingIcons]],
         font = [[Fonts\FRIZQT__.TTF]],
         backdropfadecolor = {0, 0, 0, 0.55},

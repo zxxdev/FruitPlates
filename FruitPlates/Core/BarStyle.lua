@@ -41,11 +41,13 @@ end
 
 -- Art geometry of the two rounded styles: texture path, texcoords in pixels of
 -- the 128x32 file, and how far the stroke is inset from the texture's edge.
-local function RoundedArt(self, style)
+-- white asks for the white copy of the art, which a tint shows in its own colour.
+local function RoundedArt(self, style, white)
+    local media = self.media or {}
     if style == "ROUNDED_CLEAN" then
-        return self.media and self.media.roundedCastBorder, 21, 29, 117, 125, 18, 30, 0.75
+        return white and media.roundedCastBorderWhite or media.roundedCastBorder, 21, 29, 117, 125, 18, 30, 0.75
     end
-    return self.media and self.media.roundedHealthBorder, 2, 10, 102, 110, 17, 32, 2.75
+    return white and media.roundedHealthBorderWhite or media.roundedHealthBorder, 2, 10, 102, 110, 17, 32, 2.75
 end
 
 -- The end-cap width and how far the border art reaches outside a bar of w x h.
@@ -82,15 +84,22 @@ function FP:ApplyBarStyle(bar, style, castbar, borderColor)
 
     -- The supplied castbar artwork has no outer shadow. Use it for the
     -- clean variant, and the healthbar artwork for the shadowed variant.
-    local path, l, a, b, r, top, bottom, inset = RoundedArt(self, style)
+    -- White keeps the gold art as shipped. Any other colour tints the white
+    -- copy instead: the client multiplies, and the gold has almost no blue, so
+    -- tinting the gold turned blue into black. Greying the gold in the client
+    -- (SetDesaturated) is no way round it: a greyed texture loses its tint.
+    local tr, tg, tb = self:GetRoundedBorderColor(borderColor)
+    local tinted = not (tr == 1 and tg == 1 and tb == 1)
+    local path, l, a, b, r, top, bottom, inset = RoundedArt(self, style, tinted)
 
     local strip = bar._fruitplatesRoundedBorder
     if not strip then
         strip = NewStrip(bar, "OVERLAY", 1)
         bar._fruitplatesRoundedBorder = strip
     end
-    local newArt = bar._fruitplatesBarStyle ~= style
+    local newArt = bar._fruitplatesBorderPath ~= path
     if newArt then
+        bar._fruitplatesBorderPath = path
         strip[1]:SetTexture(path)
         strip[1]:SetTexCoord(l / 128, a / 128, top / 32, bottom / 32)
         strip[2]:SetTexture(path)
@@ -100,10 +109,7 @@ function FP:ApplyBarStyle(bar, style, castbar, borderColor)
     end
 
     -- Sent only when the tint or the art changes; this runs on layout changes,
-    -- never per refresh. The tint multiplies the gold: white keeps it, black
-    -- makes it black. The art is not greyed first: this client draws a greyed
-    -- texture without its tint, so black came out light grey.
-    local tr, tg, tb = self:GetRoundedBorderColor(borderColor)
+    -- never per refresh.
     if newArt or bar._fruitplatesBorderR ~= tr or bar._fruitplatesBorderG ~= tg or bar._fruitplatesBorderB ~= tb then
         for i = 1, 3 do
             strip[i]:SetVertexColor(tr, tg, tb)

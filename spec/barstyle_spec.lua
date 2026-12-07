@@ -11,7 +11,10 @@ describe("ApplyBarStyle", function()
         local _
         _, _, FP = client_helper.load()
         assert(loadfile("FruitPlates/Core/BarStyle.lua"))("FruitPlates", {})
-        FP.media = {roundedCastBorder = "cast", roundedHealthBorder = "health"}
+        FP.media = {
+            roundedCastBorder = "cast", roundedHealthBorder = "health",
+            roundedCastBorderWhite = "cast-white", roundedHealthBorderWhite = "health-white",
+        }
         color = {r = 0, g = 0, b = 0}
 
         strips = {}
@@ -28,6 +31,10 @@ describe("ApplyBarStyle", function()
                 self.color = {r, g, b}
             end
             tex.SetDesaturated = function(self, on) self.grey = on end
+            tex.SetTexture = function(self, path)
+                self.calls.SetTexture = (self.calls.SetTexture or 0) + 1
+                self.path = path
+            end
             strips[#strips + 1] = tex
             return tex
         end
@@ -52,6 +59,35 @@ describe("ApplyBarStyle", function()
         for _, tex in ipairs(strips) do
             assert.is_nil(tex.grey)
         end
+    end)
+
+    it("tints the white copy of the art, so a colour shows in its own hue", function()
+        color = {r = 0, g = 0, b = 1}
+        FP:ApplyBarStyle(bar, "ROUNDED", false, color)
+
+        for _, tex in ipairs(strips) do
+            assert.equal("health-white", tex.path)
+            assert.same({0, 0, 1}, tex.color)
+        end
+    end)
+
+    it("keeps the gold art as shipped for white", function()
+        color = {r = 1, g = 1, b = 1}
+        FP:ApplyBarStyle(bar, "ROUNDED_CLEAN", false, color)
+
+        assert.equal("cast", strips[1].path)
+    end)
+
+    it("swaps the art only when the colour crosses white", function()
+        FP:ApplyBarStyle(bar, "ROUNDED", false, color)
+        color = {r = 1, g = 0, b = 0}
+        FP:ApplyBarStyle(bar, "ROUNDED", false, color)
+        assert.equal(1, strips[1].calls.SetTexture)
+
+        color = {r = 1, g = 1, b = 1}
+        FP:ApplyBarStyle(bar, "ROUNDED", false, color)
+        assert.equal(2, strips[1].calls.SetTexture)
+        assert.equal("health", strips[1].path)
     end)
 
     it("tints the new art again when the style changes", function()
