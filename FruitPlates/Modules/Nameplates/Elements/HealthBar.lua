@@ -35,40 +35,17 @@ function NP:GetLayoutUnitDB(frame)
     return layoutType and self.db and self.db.units and self.db.units[layoutType] or nil, layoutType
 end
 
-local debugprofilestop = debugprofilestop
-
 function NP:Update_HealthOnValueChanged()
-    local perf = NP.Perf
-    local profiling = perf and perf.enabled and debugprofilestop
-    local t0
-    if profiling then
-        t0 = debugprofilestop()
-        perf.counters.healthHookCalls = (perf.counters.healthHookCalls or 0) + 1
-    end
-
     local parent = self:GetParent()
     local frame = parent and parent.UnitFrame
-    if frame and frame.UnitType then
-        -- The client can fire this on every native bar on every frame, and it
-        -- runs outside the addon's own update loop so nothing was throttling it.
-        -- Update_Health caches the value it pushed, but Update_HealthColor
-        -- re-resolves the whole colour every call, so bail before both when the
-        -- native bar has not actually moved.
-        local value = self.GetValue and self:GetValue()
-        local health = frame.Health
-        if not (health and value and health._fruitplatesHealthValue == value) then
-            if profiling then perf.counters.healthHookWork = (perf.counters.healthHookWork or 0) + 1 end
-            NP:Update_Health(frame)
-            NP:Update_HealthColor(frame)
-        end
-    end
-
-    if profiling then
-        perf.times.healthHook = (perf.times.healthHook or 0) + (debugprofilestop() - t0)
+    if NP.Initialized and frame and NP.VisiblePlates[frame] and frame.UnitType then
+        NP:Update_Health(frame)
+        NP:Update_HealthColor(frame)
     end
 end
 
 function NP:Update_HealthColor(frame)
+    if frame and frame.isTotemPlate then return end
     if not frame.Health or not frame.Health:IsShown() then return end
 
     local r, g, b
@@ -122,7 +99,67 @@ function NP:Update_HealthColor(frame)
     end
 end
 
+-- Native plates can expose normalized 0..100 health instead of absolute HP.
+-- Do not invent hit points or query a possibly unrelated unit token.
+local function FormatHealthText(format, health, maximum)
+    if maximum <= 0 then return "" end
+    local percent = math.floor(math.max(0, math.min(100, health / maximum * 100)))
+    if format == "PERCENT_NUMBER" then return tostring(percent) end
+    if format == "PERCENT" or maximum <= 100 then return tostring(percent) .. "%" end
+    if format == "CURRENT" then return tostring(math.floor(health)) end
+    if format == "SHORT" then
+        if health >= 1000000 then return string.format("%.1fm", health / 1000000) end
+        if health >= 1000 then return string.format("%.1fk", health / 1000) end
+        return tostring(math.floor(health))
+    end
+    if format == "CURRENT_MAX" then
+        return string.format("%d / %d", math.floor(health), math.floor(maximum))
+    end
+    return string.format("%d - %d%%", math.floor(health), percent)
+end
+
+-- Eight offset glyphs behind the text; sublevels alone are unreliable on 3.3.5a.
+local TEXT_OUTLINE_DIRECTIONS = {
+    {1, 0}, {-1, 0}, {0, 1}, {0, -1},
+    {.7071, .7071}, {-.7071, .7071}, {.7071, -.7071}, {-.7071, -.7071},
+}
+
+local function ConfigureTextOutline(bar, enabled, thickness, r, g, b, font, size, width)
+    local layers = bar._fruitplatesTextOutlineLayers
+    bar._fruitplatesTextOutlineActive = enabled and true or nil
+    if not enabled then
+        if layers then for i = 1, #layers do layers[i]:Hide() end end
+        return
+    end
+    if not layers then
+        layers = {}
+        bar._fruitplatesTextOutlineLayers = layers
+        for i = 1, #TEXT_OUTLINE_DIRECTIONS do
+            local fs = bar:CreateFontString(nil, "ARTWORK")
+            if fs.SetDrawLayer then fs:SetDrawLayer("ARTWORK", 3) end
+            fs:SetWordWrap(false)
+            fs:SetJustifyH("CENTER")
+            fs:SetJustifyV("MIDDLE")
+            layers[i] = fs
+        end
+    end
+    -- Fade small offsets that would otherwise stack on the same pixel.
+    local alpha = math.min(1, thickness * thickness)
+    for i, direction in ipairs(TEXT_OUTLINE_DIRECTIONS) do
+        local fs = layers[i]
+        FP:FontTemplate(fs, font, size, "")
+        fs:ClearAllPoints()
+        fs:SetPoint("CENTER", bar.Text, "CENTER", thickness * direction[1], thickness * direction[2])
+        fs:SetWidth(width)
+        fs:SetTextColor(r, g, b, alpha)
+        fs:SetShadowColor(0, 0, 0, 0)
+        fs:SetText(bar.Text._fruitplatesText or "")
+        fs:Show()
+    end
+end
+
 function NP:Update_Health(frame)
+    if frame and frame.isTotemPlate then return end
     if not frame.oldHealthBar or not frame.Health then return end
 
     local health = frame.oldHealthBar:GetValue() or 0
@@ -138,34 +175,25 @@ function NP:Update_Health(frame)
         frame.Health._fruitplatesHealthValue = health
     end
 
-    local layoutDB = self:GetLayoutUnitDB(frame)
-    local textDB = layoutDB and layoutDB.health and layoutDB.health.text
-    if textDB and textDB.enable then
-        local label = frame.Health.Text
-
-        -- GetFormattedText goes through string.format, which allocates a fresh
-        -- string on every call. This ran once per plate per frame even when
-        -- nobody took damage, so a crowded zone was churning thousands of
-        -- throwaway strings a second straight into the GC. Build it only when
-        -- one of its inputs moved.
-        if label._fruitplatesTextHealth ~= health
-            or label._fruitplatesTextMax ~= maxHealth
-            or label._fruitplatesTextFormat ~= textDB.format then
-
-            label._fruitplatesTextHealth = health
-            label._fruitplatesTextMax = maxHealth
-            label._fruitplatesTextFormat = textDB.format
-
-            local text = FP:GetFormattedText(textDB.format, health, maxHealth)
-            if label._fruitplatesText ~= text then
-                label:SetText(text)
-                label._fruitplatesText = text
+    local text = frame.Health.Text
+    local format = frame.Health._fruitplatesHealthTextFormat
+    if format and (text._fruitplatesValue ~= health or text._fruitplatesMaximum ~= maxHealth) then
+        text._fruitplatesValue, text._fruitplatesMaximum = health, maxHealth
+        local value = FormatHealthText(format, health, maxHealth)
+        if text._fruitplatesText ~= value then
+            text:SetText(value)
+            text._fruitplatesText = value
+            if frame.Health._fruitplatesTextOutlineActive then
+                local layers = frame.Health._fruitplatesTextOutlineLayers
+                for i = 1, #layers do layers[i]:SetText(value) end
             end
         end
     end
+    if self.AbsorptionActive then self:UpdateAbsorptionBar(frame, health, maxHealth) end
 end
 
 function NP:Update_HealthBar(frame)
+    if frame and frame.isTotemPlate then return end
     local db = self:GetLayoutUnitDB(frame)
     if db and db.health and db.health.enable == true then
         if not frame.Health:IsShown() then frame.Health:Show() end
@@ -192,7 +220,7 @@ end
 ApplyHealthOutline = function(healthBar, db)
     if not healthBar or not db then return end
     local outline = db.outline or {}
-    if outline.enable ~= true then
+    if healthBar._fruitplatesRounded or outline.enable ~= true then
         HideHealthOutline(healthBar)
         return
     end
@@ -204,6 +232,11 @@ ApplyHealthOutline = function(healthBar, db)
     local c = outline.color or {r = 0, g = 0, b = 0}
     local r, g, b = c.r or 0, c.g or 0, c.b or 0
 
+    if healthBar.OutlineTop.SetDrawLayer then healthBar.OutlineTop:SetDrawLayer("OVERLAY", 2) end
+    if healthBar.OutlineBottom.SetDrawLayer then healthBar.OutlineBottom:SetDrawLayer("OVERLAY", 2) end
+    if healthBar.OutlineLeft.SetDrawLayer then healthBar.OutlineLeft:SetDrawLayer("OVERLAY", 2) end
+    if healthBar.OutlineRight.SetDrawLayer then healthBar.OutlineRight:SetDrawLayer("OVERLAY", 2) end
+
     local growth = outline.growth or "IN"
     local outward = growth == "OUT"
     if healthBar._fruitplatesOutlineT == t
@@ -213,14 +246,6 @@ ApplyHealthOutline = function(healthBar, db)
         and healthBar._fruitplatesOutlineGrowth == growth then
         return
     end
-
-    -- Moved below the cache check: nothing else touches these layers, so on a
-    -- hit they are already right and this was four wasted calls every refresh.
-    if healthBar.OutlineTop.SetDrawLayer then healthBar.OutlineTop:SetDrawLayer("OVERLAY", 2) end
-    if healthBar.OutlineBottom.SetDrawLayer then healthBar.OutlineBottom:SetDrawLayer("OVERLAY", 2) end
-    if healthBar.OutlineLeft.SetDrawLayer then healthBar.OutlineLeft:SetDrawLayer("OVERLAY", 2) end
-    if healthBar.OutlineRight.SetDrawLayer then healthBar.OutlineRight:SetDrawLayer("OVERLAY", 2) end
-
     healthBar._fruitplatesOutlineT = t
     healthBar._fruitplatesOutlineR = r
     healthBar._fruitplatesOutlineG = g
@@ -262,6 +287,7 @@ ApplyHealthOutline = function(healthBar, db)
 end
 
 function NP:Refresh_HealthOutline(frame)
+    if frame and frame.isTotemPlate then return end
     if not frame or not frame.Health then return end
 
     local unitDB = self:GetLayoutUnitDB(frame)
@@ -276,6 +302,7 @@ function NP:Refresh_HealthOutline(frame)
 end
 
 function NP:Configure_HealthBar(frame)
+    if frame and frame.isTotemPlate then return end
     local layoutType
     local unitDB
     unitDB, layoutType = self:GetLayoutUnitDB(frame)
@@ -286,20 +313,29 @@ function NP:Configure_HealthBar(frame)
 
     local statusbar = FP:FetchMedia("statusbar", db.statusbar or self.db.statusbar)
     local textDB = db.text
+    local style = FP:GetBarStyle(db.style)
+    local textEnabled = textDB and textDB.enable == true
+    local tc = textDB and textDB.color
+    local tr, tg, tb = tc and tc.r or 1, tc and tc.g or 1, tc and tc.b or 1
+    local outline = textEnabled and textDB.outline
+    local outlineEnabled = outline and outline.enable == true or false
+    local thickness = outlineEnabled and math.max(.1, math.min(1.5, tonumber(outline.thickness) or 1)) or 0
+    local oc = outlineEnabled and outline.color
+    local or_, og, ob = oc and oc.r or 0, oc and oc.g or 0, oc and oc.b or 0
     local key = (layoutType or frame.UnitType or "") .. "|"
         .. (statusbar or "") .. "|"
         .. tostring(db.width or "") .. "|"
         .. tostring(db.height or "") .. "|"
         .. tostring(db.xOffset or 0) .. "|"
         .. tostring(db.yOffset or 0) .. "|"
-        .. (textDB and tostring(textDB.enable) or "") .. "|"
-        .. (textDB and (textDB.parent or "") or "") .. "|"
-        .. (textDB and (textDB.position or "") or "") .. "|"
-        .. tostring(textDB and (textDB.xOffset or 0) or "") .. "|"
-        .. tostring(textDB and (textDB.yOffset or 0) or "") .. "|"
-        .. (textDB and (textDB.font or "") or "") .. "|"
-        .. tostring(textDB and (textDB.fontSize or "") or "") .. "|"
-        .. (textDB and (textDB.fontOutline or "") or "")
+        .. style .. "|"
+        .. tostring(textEnabled) .. "|"
+        .. (textEnabled and (textDB.format or "CURRENT_PERCENT") or "") .. "|"
+        .. (textEnabled and (textDB.font or "") or "") .. "|"
+        .. tostring(textEnabled and (textDB.fontSize or 10) or "") .. "|"
+        .. tostring(tr) .. "|" .. tostring(tg) .. "|" .. tostring(tb)
+        .. "|" .. tostring(outlineEnabled) .. "|" .. tostring(thickness)
+        .. "|" .. tostring(or_) .. "|" .. tostring(og) .. "|" .. tostring(ob)
 
     if healthBar._fruitplatesConfigKey ~= key then
         healthBar:ClearAllPoints()
@@ -309,15 +345,29 @@ function NP:Configure_HealthBar(frame)
         healthBar:SetHeight(db.height)
         healthBar._fruitplatesConfigKey = key
         healthBar._fruitplatesOutlineT = nil
+        FP:ApplyBarStyle(healthBar, style, false)
 
-        if textDB and textDB.enable then
-            healthBar.Text:ClearAllPoints()
-            healthBar.Text:SetPoint(textDB.position, textDB.parent == "Nameplate" and frame or frame[textDB.parent], textDB.position, textDB.xOffset, textDB.yOffset)
-            FP:FontTemplate(healthBar.Text, FP:FetchMedia("font", textDB.font), textDB.fontSize, textDB.fontOutline)
-            healthBar.Text:Show()
+        local text = healthBar.Text
+        text._fruitplatesValue, text._fruitplatesMaximum = nil, nil
+        healthBar._fruitplatesHealthTextFormat = textEnabled and (textDB.format or "CURRENT_PERCENT") or nil
+        if textEnabled then
+            text:ClearAllPoints()
+            text:SetPoint("CENTER", healthBar, "CENTER", 0, 0)
+            text:SetWidth(db.width)
+            text:SetJustifyH("CENTER")
+            text:SetJustifyV("MIDDLE")
+            local font = FP:FetchMedia("font", textDB.font)
+            local size = textDB.fontSize or 10
+            FP:FontTemplate(text, font, size, "")
+            text:SetShadowColor(0, 0, 0, 0)
+            text:SetTextColor(tr, tg, tb, 1)
+            if text.SetDrawLayer then text:SetDrawLayer("OVERLAY", 7) end
+            ConfigureTextOutline(healthBar, outlineEnabled, thickness, or_, og, ob, font, size, db.width)
+            text:Show()
         else
-            healthBar.Text:Hide()
-            healthBar.Text._fruitplatesText = nil
+            ConfigureTextOutline(healthBar, false)
+            text:Hide()
+            text._fruitplatesText = nil
         end
     end
 

@@ -205,6 +205,7 @@ local function ApplyClassIconOutline(icon, classDB, family)
 end
 
 function NP:Configure_ClassIcon(frame)
+    if frame and frame.isTotemPlate then return end
     if not frame or not frame.ClassIcon then return end
 
     local db = self.db.icons or {}
@@ -267,7 +268,7 @@ function NP:Configure_ClassIcon(frame)
     end
 
     local style = GetClassIconStyle(classDB, family)
-    if style == "CIRCLE" then
+    if style == "CIRCLE" or (frame.Health and frame.Health._fruitplatesRounded) then
         HideClassIconOutline(icon)
         SetClassIconFrameBorder(icon, false)
     else
@@ -277,6 +278,7 @@ function NP:Configure_ClassIcon(frame)
 end
 
 function NP:Update_ClassIcon(frame)
+    if frame and frame.isTotemPlate then return end
     if not frame or not frame.ClassIcon then return end
 
     self:Configure_ClassIcon(frame)
@@ -290,6 +292,7 @@ function NP:Update_ClassIcon(frame)
     local classDB = db.classIcons or {}
     local family = PlateIconFamily(frame.UnitType)
     local style = GetClassIconStyle(classDB, family)
+    local rounded = style == "SQUARE" and frame.Health and frame.Health._fruitplatesRounded
     local texture = GetClassIconTexture(frame.UnitClass, style)
     if not texture then
         self:ClearClassIcon(frame)
@@ -334,6 +337,9 @@ function NP:Update_ClassIcon(frame)
         icon._fruitplatesRight = right
         icon._fruitplatesTop = top
         icon._fruitplatesBottom = bottom
+    end
+    if rounded or icon._fruitplatesRoundedIcon then
+        FP:ApplyRoundedIcon(icon, icon.Texture, rounded, texture, left, right, top, bottom)
     end
     if not icon:IsShown() then icon:Show() end
 end

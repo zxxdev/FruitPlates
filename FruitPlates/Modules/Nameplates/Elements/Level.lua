@@ -2,6 +2,7 @@ local FP = _G.FruitPlates
 local NP = FP:GetModule("NamePlates")
 
 function NP:Update_Level(frame)
+    if frame and frame.isTotemPlate then return end
     local unitDB = self:GetLayoutUnitDB(frame)
     local db = unitDB and unitDB.level
     if not db or not db.enable then
@@ -33,10 +34,7 @@ function NP:Update_Level(frame)
     -- Positive Y moves up, negative Y moves down.
     local y = (db.yOffset or 0) + 2
 
-    if level._fruitplatesJustify ~= justify then
-        level:SetJustifyH(justify)
-        level._fruitplatesJustify = justify
-    end
+    level:SetJustifyH(justify)
     local relPoint = "TOP" .. (point == "BOTTOMLEFT" and "LEFT" or point == "BOTTOMRIGHT" and "RIGHT" or "")
     local x = db.xOffset or 0
     if level._fruitplatesLayoutPoint ~= point
@@ -70,6 +68,7 @@ function NP:Update_Level(frame)
 end
 
 function NP:Configure_Level(frame)
+    if frame and frame.isTotemPlate then return end
     local unitDB = self:GetLayoutUnitDB(frame)
     local db = unitDB and unitDB.level
     if not db then return end

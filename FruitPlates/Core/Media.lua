@@ -19,6 +19,7 @@ local STATUSBAR_TEXTURES = {
     {label = "Graphite", value = "Graphite", file = [[Textures\Statusbars\Graphite.tga]]},
     {label = "Melli", value = "Melli", file = [[Textures\Statusbars\Melli.tga]]},
     {label = "Minimalist", value = "Minimalist", file = [[Textures\Statusbars\Minimalist.tga]]},
+    {label = "Asuri Gradient", value = "Asuri Gradient", file = [[Textures\Statusbars\AsuriGradient.blp]]},
 }
 
 FP.StatusbarTextureOptions = STATUSBAR_TEXTURES
@@ -32,6 +33,8 @@ function FP:InitializeMedia()
         glowTex = base .. [[Textures\glowTex.tga]],
         highlight = base .. [[Textures\Highlight.tga]],
         spark = base .. [[Textures\Spark.tga]],
+        roundedHealthBorder = base .. [[Textures\Statusbars\RoundedHealthBorder.blp]],
+        roundedCastBorder = base .. [[Textures\Statusbars\RoundedCastBorder.blp]],
         raidIcons = [[Interface\TargetingFrame\UI-RaidTargetingIcons]],
         font = [[Fonts\FRIZQT__.TTF]],
         backdropfadecolor = {0, 0, 0, 0.55},

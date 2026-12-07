@@ -13,25 +13,20 @@ local UNIT_GROUPS = {
     all = {"ENEMY_PLAYER", "ENEMY_NPC", "FRIENDLY_PLAYER", "FRIENDLY_NPC", "ENEMY_PET", "FRIENDLY_PET"},
 }
 
-local TEXTURES = {
-    {label = "FurtiPlates Shade", value = "FurtiPlates Shade"},
-    {label = "FruitPlates Flat", value = "FruitPlates Flat"},
-    {label = "Flat", value = "Flat"},
-    {label = "Aluminium", value = "Aluminium"},
-    {label = "Armory", value = "Armory"},
-    {label = "BantoBar", value = "BantoBar"},
-    {label = "Bars", value = "Bars"},
-    {label = "Button", value = "Button"},
-    {label = "Charcoal", value = "Charcoal"},
-    {label = "Cilo", value = "Cilo"},
-    {label = "Cloud", value = "Cloud"},
-    {label = "DarkBottom", value = "DarkBottom"},
-    {label = "Diagonal", value = "Diagonal"},
-    {label = "Glamour", value = "Glamour"},
-    {label = "Glass", value = "Glass"},
-    {label = "Graphite", value = "Graphite"},
-    {label = "Melli", value = "Melli"},
-    {label = "Minimalist", value = "Minimalist"},
+local NAMEPLATE_STYLES = {
+    {label = "Classic", value = "CLASSIC"},
+    {label = "Rounded", value = "ROUNDED_CLEAN"},
+    {label = "Rounded with Shadow", value = "ROUNDED"},
+}
+
+local HEALTH_TEXT_FORMATS = {
+    {label = "Disabled", value = "NONE"},
+    {label = "Current HP", value = "CURRENT"},
+    {label = "Current HP (Short)", value = "SHORT"},
+    {label = "Percentage (No % Sign)", value = "PERCENT_NUMBER"},
+    {label = "Percentage", value = "PERCENT"},
+    {label = "Current / Maximum HP", value = "CURRENT_MAX"},
+    {label = "Current HP + %", value = "CURRENT_PERCENT"},
 }
 
 local TEXT_ANCHORS = {
@@ -72,23 +67,15 @@ local CASTBAR_TABS = {
     {label = "Pet Cast Bars", value = "pets", width = 132},
 }
 
+local HIGHLIGHT_STYLES = {
+    {label = "Classic", value = "CLASSIC"},
+    {label = "Blizzard-like", value = "BLIZZARD"},
+}
+
 local HIGHLIGHT_MODES = {
     {label = "Healthbar Only", value = "HEALTHBAR"},
     {label = "Healthbar + Class Icon", value = "HEALTHBAR_ICON"},
     {label = "Class Icon Only", value = "ICON"},
-}
-
-local PLATE_UPDATE_RATES = {
-    {label = "Every frame", value = 1},
-    {label = "Every 2nd frame", value = 2},
-    {label = "Every 3rd frame", value = 3},
-}
-
-local MOUSEOVER_HIGHLIGHT_MODES = {
-    {label = "Blizzard Highlight", value = "BLIZZARD"},
-    {label = "Selection Box", value = "BOX"},
-    {label = "Outline Glow", value = "BORDER"},
-    {label = "Brighten Bar", value = "BRIGHTEN"},
 }
 
 
@@ -102,29 +89,6 @@ local TOTEM_DISPLAY_MODES = {
     {label = "Icons", value = "ICONS"},
     {label = "Nameplates", value = "NAMEPLATES"},
     {label = "Hidden", value = "HIDDEN"},
-}
-
-local AURA_TEXT_ANCHORS = {
-    {label = "Center", value = "CENTER"},
-    {label = "Top", value = "TOP"},
-    {label = "Bottom", value = "BOTTOM"},
-    {label = "Left", value = "LEFT"},
-    {label = "Right", value = "RIGHT"},
-}
-
-
-local AURA_TABS = {
-    {label = "README FIRST", value = "readme", width = 126},
-    {label = "General", value = "general", width = 92},
-    {label = "Layout", value = "priority", width = 92},
-    {label = "Spell List", value = "spells", width = 104},
-}
-
-local FRIENDLY_AURA_TABS = {
-    {label = "README FIRST", value = "readme", width = 126},
-    {label = "General", value = "general", width = 92},
-    {label = "Layout", value = "layout", width = 92},
-    {label = "Whitelist", value = "whitelist", width = 104},
 }
 
 local TOTEM_TABS = {
@@ -176,6 +140,114 @@ local function NextName(prefix)
     return "FruitPlates"..prefix..Config.controlIndex
 end
 
+-- Reuse widgets: the client never frees created frames.
+local frameScripts = {
+    Frame = {"OnEnter", "OnLeave", "OnMouseUp"},
+    Button = {"OnEnter", "OnLeave", "OnClick"},
+    CheckButton = {"OnClick"},
+    Slider = {"OnValueChanged"},
+    EditBox = {"OnMouseDown", "OnEnterPressed", "OnEscapePressed", "OnEditFocusGained", "OnEditFocusLost"},
+}
+local function AcquireWidget(parent, key, factory)
+    if not parent._fpPagePool then return factory() end
+    local pools = parent._fpPagePool
+    local pool = pools[key]
+    if not pool then pool = {}; pools[key] = pool end
+    local obj = table.remove(pool)
+    if not obj then
+        obj = factory()
+        Config.poolCreated = (Config.poolCreated or 0) + 1
+    end
+    local active = Config.pageWidgets
+    active[#active + 1] = {object = obj, pool = pool}
+    obj:Show()
+    return obj
+end
+
+local function PageFrame(parent, role, kind, template, prefix)
+    local f = AcquireWidget(parent, "frame:" .. role, function()
+        local obj = CreateFrame(kind, prefix and NextName(prefix) or nil, parent, template)
+        obj._fpPagePool = {}
+        obj._fpOriginalScripts = {}
+        obj._fpScriptNames = frameScripts[kind]
+        for _, script in ipairs(obj._fpScriptNames or {}) do
+            obj._fpOriginalScripts[script] = obj:GetScript(script)
+        end
+        obj._fpWidgetKind = kind
+        obj._fpWidgetRole = role
+        return obj
+    end)
+    f:ClearAllPoints()
+    f:SetAlpha(1)
+    if kind == "Button" or kind == "CheckButton" then f:Enable() end
+    if kind == "EditBox" then
+        f:SetAutoFocus(false)
+        f:SetText("")
+        f:SetTextColor(1, 1, 1)
+    end
+    return f, f:GetName()
+end
+
+local function PageTexture(parent, layer)
+    local t = AcquireWidget(parent, "texture:" .. layer, function()
+        return parent:CreateTexture(nil, layer)
+    end)
+    t:ClearAllPoints()
+    t:SetAlpha(1)
+    t:SetVertexColor(1, 1, 1, 1)
+    t:SetTexCoord(0, 1, 0, 1)
+    return t
+end
+
+function Config:ReleasePageWidgets()
+    if not self.pageWidgets or #self.pageWidgets == 0 then return end
+    -- Finish the old edit session before recycling its callbacks.
+    if GetCurrentKeyBoardFocus then
+        local focus = GetCurrentKeyBoardFocus()
+        if focus and focus._fpWidgetKind == "EditBox" and focus.ClearFocus then focus:ClearFocus() end
+    end
+    if self.colorPickerOwner then
+        if ColorPickerFrame and ColorPickerFrame.func == self.colorPickerFunc then
+            ColorPickerFrame:Hide()
+            ColorPickerFrame.func = nil
+            ColorPickerFrame.cancelFunc = nil
+            ColorPickerFrame.opacityFunc = nil
+            ColorPickerFrame.previousValues = nil
+        end
+        self.colorPickerOwner = nil
+        self.colorPickerFunc = nil
+    end
+    if CloseDropDownMenus then CloseDropDownMenus() end
+    if self.scrollChild then self.scrollChild:Hide() end
+    for i = #self.pageWidgets, 1, -1 do
+        local entry = self.pageWidgets[i]
+        local obj = entry.object
+        if obj._fpWidgetKind == "EditBox" and obj.HasFocus and obj:HasFocus() then obj:ClearFocus() end
+        obj:Hide()
+        obj:ClearAllPoints()
+        if obj._fpWidgetKind then
+            for _, script in ipairs(obj._fpScriptNames or {}) do
+                obj:SetScript(script, obj._fpOriginalScripts[script])
+            end
+            if obj._fpWidgetKind == "EditBox" then
+                obj:SetText("")
+                if obj._fpWidgetRole == "colorEdit" then obj:EnableKeyboard(false) end
+            end
+            if obj._fpWidgetRole == "dropdown" then
+                obj.initialize = nil
+                obj._fpMenuGeneration = (obj._fpMenuGeneration or 0) + 1
+            end
+            obj.Refresh, obj.EditBox, obj.silent = nil, nil, nil
+        elseif obj:GetObjectType() == "FontString" then
+            obj:SetText("")
+        end
+        entry.pool[#entry.pool + 1] = obj
+        self.pageWidgets[i] = nil
+    end
+    self.scrollChild.controls = {}
+    self.scrollChild.tabRefresh = nil
+end
+
 local function Clamp(v, minV, maxV)
     v = tonumber(v) or minV
     if v < minV then return minV end
@@ -214,7 +286,19 @@ local function Backdrop(frame, r, g, b, a, borderA)
 end
 
 local function Font(parent, text, template, size, color)
-    local fs = parent:CreateFontString(nil, "OVERLAY", template or "GameFontNormal")
+    local fontTemplate = template or "GameFontNormal"
+    local fs = AcquireWidget(parent, "font:" .. fontTemplate, function()
+        return parent:CreateFontString(nil, "OVERLAY", fontTemplate)
+    end)
+    if parent._fpPagePool then
+        fs:ClearAllPoints()
+        fs:SetFontObject(_G[fontTemplate])
+        fs:SetWidth(0)
+        fs:SetHeight(0)
+        fs:SetJustifyH("LEFT")
+        fs:SetJustifyV("MIDDLE")
+        fs:SetAlpha(1)
+    end
     fs:SetText(text or "")
     if size and fs.GetFont then
         local font, _, flags = fs:GetFont()
@@ -260,9 +344,10 @@ end
 
 function Config:RefreshPlates()
     local NP = FP:GetModule("NamePlates")
-    -- GUI changes can rebuild visible plates; the combat hot path stays lean.
     if NP and NP.ApplySettings then NP:ApplySettings()
     elseif NP and NP.ScanWorldFrame then NP:ScanWorldFrame(true) end
+    if NP and NP.RefreshTotemSwipe then NP:RefreshTotemSwipe() end
+    if NP and NP.RefreshAbsorption then NP:RefreshAbsorption() end
 
     if NP and NP.AuraTestEnabled and NP.UpdateAuraTest then
         NP:UpdateAuraTest()
@@ -273,6 +358,7 @@ function Config:RefreshPlates()
     if NP and NP.CastBarTestEnabled and NP.UpdateCastBarTest then
         NP:UpdateCastBarTest()
     end
+    if self.UpdatePreview then self:UpdatePreview() end
 end
 
 function Config:CreateSubDivider(parent, title, y)
@@ -280,7 +366,7 @@ function Config:CreateSubDivider(parent, title, y)
     label:SetPoint("TOPLEFT", parent, "TOPLEFT", 24, y)
     label:SetTextColor(0.20, 0.95, 0.65, 0.95)
 
-    local line = parent:CreateTexture(nil, "ARTWORK")
+    local line = PageTexture(parent, "ARTWORK")
     line:SetTexture([[Interface\Buttons\WHITE8x8]])
     line:SetPoint("LEFT", label, "RIGHT", 10, 0)
     line:SetPoint("RIGHT", parent, "RIGHT", -24, 0)
@@ -291,13 +377,14 @@ function Config:CreateSubDivider(parent, title, y)
 end
 
 function Config:CreateSection(parent, title, y, desc)
-    local f = CreateFrame("Frame", nil, parent)
+    local f = PageFrame(parent, "section", "Frame")
+    f:EnableMouse(false)
     f:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, y)
     f:SetPoint("RIGHT", parent, "RIGHT", -8, 0)
     f:SetHeight(desc and 50 or 34)
     Backdrop(f, 0.075, 0.075, 0.075, 0.86, 0.65)
 
-    local accent = f:CreateTexture(nil, "ARTWORK")
+    local accent = PageTexture(f, "ARTWORK")
     accent:SetTexture([[Interface\Buttons\WHITE8x8]])
     accent:SetPoint("TOPLEFT", f, "TOPLEFT", 1, -1)
     accent:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 1, 1)
@@ -333,15 +420,23 @@ function Config:BuildPlatePageByGroup(group)
     end
 end
 
-function Config:CreateCollapsibleSection(parent, title, scope, sectionKey, y, desc, rebuildFunc)
+function Config:CreateCollapsibleSection(parent, title, scope, sectionKey, y, desc, rebuildFunc, disabled)
     if self.collapseScope ~= scope then
         self.collapseScope = scope
         self.collapseOpen = nil
     end
 
     local key = scope .. "." .. sectionKey
+    if disabled and self.collapseOpen == key then self.collapseOpen = nil end
     local open = self.collapseOpen == key
-    local f = self:CreateSection(parent, (open and "[-] " or "[+] ") .. title, y, desc)
+    local f = self:CreateSection(parent, (disabled and "" or (open and "[-] " or "[+] ")) .. title, y, desc)
+    if disabled then
+        f:SetAlpha(0.45)
+        f:EnableMouse(false)
+        local hint = Font(f, "Classic only", "GameFontDisableSmall", 9, "muted")
+        hint:SetPoint("RIGHT", f, "RIGHT", -12, 0)
+        return false
+    end
     f:EnableMouse(true)
 
     local hint = Font(f, open and "Click to collapse" or "Click to expand", "GameFontDisableSmall", 9, "muted")
@@ -368,12 +463,12 @@ function Config:CreateCollapsibleSection(parent, title, scope, sectionKey, y, de
     return open
 end
 
-function Config:CreatePlateCollapsibleSection(parent, group, title, sectionKey, y, desc)
+function Config:CreatePlateCollapsibleSection(parent, group, title, sectionKey, y, desc, disabled)
     self.plateTabs = self.plateTabs or {}
     local tab = self.plateTabs[group] or "healthbar"
     return self:CreateCollapsibleSection(parent, title, "plates." .. group .. "." .. tab, sectionKey, y, desc, function()
         Config:BuildPlatePageByGroup(group)
-    end)
+    end, disabled)
 end
 
 function Config:CreateEnemyCollapsibleSection(parent, title, sectionKey, y, desc)
@@ -384,20 +479,6 @@ function Config:CreateCastbarCollapsibleSection(parent, title, sectionKey, y, de
     local tab = self.castbarTab or "castbar"
     return self:CreateCollapsibleSection(parent, title, "castbar." .. tab, sectionKey, y, desc, function()
         Config:BuildCastBar()
-    end)
-end
-
-function Config:CreateAurasCollapsibleSection(parent, title, sectionKey, y, desc)
-    local tab = self.auraTab or "readme"
-    return self:CreateCollapsibleSection(parent, title, "auras." .. tab, sectionKey, y, desc, function()
-        Config:BuildAuras()
-    end)
-end
-
-function Config:CreateFriendlyAurasCollapsibleSection(parent, title, sectionKey, y, desc)
-    local tab = self.friendlyAuraTab or "readme"
-    return self:CreateCollapsibleSection(parent, title, "friendlyAuras." .. tab, sectionKey, y, desc, function()
-        Config:BuildFriendlyAuras()
     end)
 end
 
@@ -417,8 +498,7 @@ function Config:CreateDescription(parent, text, x, y, width, size, color)
 end
 
 function Config:CreateCheck(parent, label, desc, x, y, getValue, setValue)
-    local name = NextName("Check")
-    local cb = CreateFrame("CheckButton", name, parent, "OptionsCheckButtonTemplate")
+    local cb, name = PageFrame(parent, "check", "CheckButton", "OptionsCheckButtonTemplate", "Check")
     cb.Text = cb.Text or _G[name.."Text"]
     cb:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
     if cb.Text then cb.Text:SetText(label); cb.Text:SetTextColor(0.92,0.92,0.92) end
@@ -439,8 +519,8 @@ function Config:CreateCheck(parent, label, desc, x, y, getValue, setValue)
 end
 
 function Config:CreateSlider(parent, label, desc, x, y, minV, maxV, step, getValue, setValue)
-    local name = NextName("Slider")
-    local s = CreateFrame("Slider", name, parent, "OptionsSliderTemplate")
+    local s, name = PageFrame(parent, "slider", "Slider", "OptionsSliderTemplate", "Slider")
+    s.silent = true
     s.Text = s.Text or _G[name.."Text"]
     s.Low = s.Low or _G[name.."Low"]
     s.High = s.High or _G[name.."High"]
@@ -448,12 +528,11 @@ function Config:CreateSlider(parent, label, desc, x, y, minV, maxV, step, getVal
     s:SetWidth(155)
     s:SetMinMaxValues(minV, maxV)
     s:SetValueStep(step or 1)
-    if s.SetObeyStepOnDrag then s:SetObeyStepOnDrag(true) end
     if s.Text then s.Text:SetText(label); s.Text:SetTextColor(0.92,0.92,0.92) end
     if s.Low then s.Low:SetText(tostring(minV)) end
     if s.High then s.High:SetText(tostring(maxV)) end
 
-    local e = CreateFrame("EditBox", NextName("Edit"), parent, "InputBoxTemplate")
+    local e = PageFrame(parent, "sliderEdit", "EditBox", "InputBoxTemplate", "Edit")
     e:SetAutoFocus(false)
     e:SetWidth(42)
     e:SetHeight(20)
@@ -469,6 +548,7 @@ function Config:CreateSlider(parent, label, desc, x, y, minV, maxV, step, getVal
     end
 
     local function fmt(v)
+        if step == 0.1 then return string.format("%.1f", v) end
         if step and step < 1 then return string.format("%.2f", v) end
         return tostring(math.floor(v + 0.5))
     end
@@ -511,11 +591,11 @@ function Config:CreateSlider(parent, label, desc, x, y, minV, maxV, step, getVal
     return s
 end
 
-function Config:CreateDropdown(parent, label, desc, x, y, width, choices, getValue, setValue)
+function Config:CreateDropdown(parent, label, desc, x, y, width, choices, getValue, setValue, onChanged)
     local fs = Font(parent, label, "GameFontNormal", 11)
     fs:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
 
-    local dd = CreateFrame("Frame", NextName("Dropdown"), parent, "UIDropDownMenuTemplate")
+    local dd = PageFrame(parent, "dropdown", "Frame", "UIDropDownMenuTemplate", "Dropdown")
     dd:SetPoint("TOPLEFT", parent, "TOPLEFT", x - 16, y - 23)
     UIDropDownMenu_SetWidth(dd, width or 150)
 
@@ -526,6 +606,8 @@ function Config:CreateDropdown(parent, label, desc, x, y, width, choices, getVal
         return tostring(value or "")
     end
 
+    local generation = (dd._fpMenuGeneration or 0) + 1
+    dd._fpMenuGeneration = generation
     UIDropDownMenu_Initialize(dd, function(self, level)
         for i = 1, #choices do
             local choice = choices[i]
@@ -534,9 +616,11 @@ function Config:CreateDropdown(parent, label, desc, x, y, width, choices, getVal
             info.value = choice.value
             info.checked = getValue() == choice.value
             info.func = function(button)
+                if dd._fpMenuGeneration ~= generation then return end
                 setValue(button.value)
                 UIDropDownMenu_SetText(dd, labelFor(button.value))
                 Config:RefreshPlates()
+                if onChanged then onChanged() end
             end
             UIDropDownMenu_AddButton(info, level)
         end
@@ -553,10 +637,9 @@ end
 function Config:ReleaseColorPickerKeyboard()
     if not ColorPickerFrame then return end
 
-    -- The native ColorPickerFrame can capture keyboard input while shown on 3.3.5a,
-    -- which prevents movement keybinds from firing. It does not need keyboard input;
-    -- only our RGB edit boxes do, and those are separate controls.
-    if ColorPickerFrame.EnableKeyboard then
+    -- The native picker eats movement keys on 3.3.5a. Only the RGB edit boxes need keyboard input.
+    if ColorPickerFrame.IsKeyboardEnabled and self.pickerKeyboardEnabled == nil then
+        self.pickerKeyboardEnabled = ColorPickerFrame:IsKeyboardEnabled() and true or false
         ColorPickerFrame:EnableKeyboard(false)
     end
 
@@ -572,13 +655,13 @@ function Config:CreateColorPicker(parent, label, desc, x, y, getColor, setColor,
     local fs = Font(parent, label, "GameFontNormal", 11)
     fs:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
 
-    local swatch = CreateFrame("Button", nil, parent)
+    local swatch = PageFrame(parent, "swatch", "Button")
     swatch:SetWidth(28)
     swatch:SetHeight(18)
     swatch:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y - 22)
     Backdrop(swatch, 0.05, 0.05, 0.05, 1, 1)
 
-    swatch.Texture = swatch:CreateTexture(nil, "ARTWORK")
+    swatch.Texture = PageTexture(swatch, "ARTWORK")
     swatch.Texture:SetPoint("TOPLEFT", swatch, "TOPLEFT", 3, -3)
     swatch.Texture:SetPoint("BOTTOMRIGHT", swatch, "BOTTOMRIGHT", -3, 3)
     swatch.Texture:SetTexture([[Interface\Buttons\WHITE8x8]])
@@ -600,7 +683,7 @@ function Config:CreateColorPicker(parent, label, desc, x, y, getColor, setColor,
         local labelFS = Font(parent, channel, "GameFontDisableSmall", 9, "muted")
         labelFS:SetPoint("LEFT", anchor, "LEFT", xOffset, 0)
 
-        local box = CreateFrame("EditBox", NextName("ColorEdit"), parent, "InputBoxTemplate")
+        local box = PageFrame(parent, "colorEdit", "EditBox", "InputBoxTemplate", "ColorEdit")
         box:SetAutoFocus(false)
         box:SetWidth(32)
         box:SetHeight(18)
@@ -717,12 +800,15 @@ function Config:CreateColorPicker(parent, label, desc, x, y, getColor, setColor,
         if isDisabled and isDisabled() then return end
 
         local c = GetSafeColor()
+        ColorPickerFrame:Hide()
+        Config.colorPickerOwner = swatch
         ColorPickerFrame.func = function()
             local r, g, b = ColorPickerFrame:GetColorRGB()
             setColor(r, g, b)
             UpdateVisual()
             Config:RefreshPlates()
         end
+        Config.colorPickerFunc = ColorPickerFrame.func
         ColorPickerFrame.cancelFunc = function(previous)
             if previous then
                 setColor(previous.r, previous.g, previous.b)
@@ -731,11 +817,10 @@ function Config:CreateColorPicker(parent, label, desc, x, y, getColor, setColor,
             end
         end
         ColorPickerFrame.hasOpacity = false
+        ColorPickerFrame.opacityFunc = nil
         ColorPickerFrame.previousValues = {r = c.r, g = c.g, b = c.b}
         ColorPickerFrame:SetColorRGB(c.r, c.g, c.b)
-        ColorPickerFrame:Hide()
         ColorPickerFrame:Show()
-        Config:ReleaseColorPickerKeyboard()
     end)
 
     swatch.Refresh = UpdateVisual
@@ -745,7 +830,7 @@ function Config:CreateColorPicker(parent, label, desc, x, y, getColor, setColor,
 end
 
 function Config:CreateButton(parent, text, x, y, w, h, onClick)
-    local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    local b = PageFrame(parent, "action", "Button", "UIPanelButtonTemplate")
     b:SetWidth(w or 120)
     b:SetHeight(h or 22)
     b:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
@@ -756,56 +841,52 @@ function Config:CreateButton(parent, text, x, y, w, h, onClick)
 end
 
 
-function Config:CreateEditBox(parent, label, x, y, w)
-    if label then
-        local fs = Font(parent, label, "GameFontHighlightSmall", 10, "muted")
-        fs:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y + 18)
-        fs:SetWidth(w or 180)
-        fs:SetJustifyH("LEFT")
-    end
-
-    local e = CreateFrame("EditBox", NextName("Edit"), parent, "InputBoxTemplate")
-    e:SetAutoFocus(false)
-    e:SetWidth(w or 180)
-    e:SetHeight(22)
-    e:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
-    e:SetTextInsets(0, 0, 0, 0)
-    table.insert(parent.controls, e)
-    return e
-end
-
-
-function Config:CreateTabs(parent, tabs, selected, setSelected)
+function Config:CreateTabs(parent, tabs, selected, setSelected, isDisabled)
     local x = 0
     for i = 1, #tabs do
         local tab = tabs[i]
-        local b = CreateFrame("Button", nil, parent)
+        local b = PageFrame(parent, "tab", "Button")
         b:SetWidth(tab.width or 110)
         b:SetHeight(24)
         b:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -4)
 
-        b.BG = b:CreateTexture(nil, "BACKGROUND")
+        b.BG = PageTexture(b, "BACKGROUND")
         b.BG:SetTexture([[Interface\Buttons\WHITE8x8]])
         b.BG:SetAllPoints(b)
 
         b.Text = Font(b, tab.label, "GameFontHighlightSmall", 10)
         b.Text:SetPoint("CENTER", b, "CENTER", 0, 0)
 
-        if tab.value == selected then
-            b.BG:SetVertexColor(0.10, 0.28, 0.22, 0.95)
-            b.Text:SetTextColor(0.20, 1.00, 0.72)
-        else
-            b.BG:SetVertexColor(0.06, 0.06, 0.06, 0.85)
-            b.Text:SetTextColor(0.78, 0.78, 0.78)
+        local disabled
+        local function refreshState()
+            disabled = isDisabled and isDisabled(tab.value)
+            if disabled then
+                b.BG:SetVertexColor(0.06, 0.06, 0.06, 0.85)
+                b.Text:SetTextColor(0.35, 0.35, 0.35)
+                b:Disable()
+            elseif tab.value == selected then
+                b.BG:SetVertexColor(0.10, 0.28, 0.22, 0.95)
+                b.Text:SetTextColor(0.20, 1.00, 0.72)
+            else
+                b.BG:SetVertexColor(0.06, 0.06, 0.06, 0.85)
+                b.Text:SetTextColor(0.78, 0.78, 0.78)
+            end
+            if not disabled then b:Enable() end
+        end
+        refreshState()
+        if isDisabled then
+            parent.tabRefresh = parent.tabRefresh or {}
+            parent.tabRefresh[#parent.tabRefresh + 1] = refreshState
         end
 
         b:SetScript("OnEnter", function(self)
-            if tab.value ~= selected then self.BG:SetVertexColor(0.12, 0.12, 0.12, 0.95) end
+            if not disabled and tab.value ~= selected then self.BG:SetVertexColor(0.12, 0.12, 0.12, 0.95) end
         end)
         b:SetScript("OnLeave", function(self)
-            if tab.value ~= selected then self.BG:SetVertexColor(0.06, 0.06, 0.06, 0.85) end
+            if not disabled and tab.value ~= selected then self.BG:SetVertexColor(0.06, 0.06, 0.06, 0.85) end
         end)
         b:SetScript("OnClick", function()
+            if disabled then return end
             if tab.value ~= selected then Config:ResetCollapse() end
             setSelected(tab.value)
         end)
@@ -814,23 +895,13 @@ function Config:CreateTabs(parent, tabs, selected, setSelected)
     end
 end
 
-function Config:CreatePageContainer()
-    local child = CreateFrame("Frame", nil, self.scrollFrame)
-    child:SetWidth(620)
-    child:SetHeight(780)
-    child.controls = {}
-    self.scrollFrame:SetScrollChild(child)
-    self.scrollChild = child
-    self.currentPage = child
-    return child
-end
-
 function Config:ClearPage()
-    if self.scrollChild then
-        self.scrollChild:Hide()
-    end
-
-    local child = self:CreatePageContainer()
+    if FP.AuraManager then FP.AuraManager:CloseMenu() end
+    self:ReleasePageWidgets()
+    local child = self.scrollChild
+    child:SetHeight(780)
+    child:Show()
+    self.currentPage = child
     self.scrollFrame:SetVerticalScroll(0)
     return child
 end
@@ -838,6 +909,7 @@ end
 function Config:SetPageTitle(title, subtitle)
     self.title:SetText(title or "FruitPlates")
     self.subtitle:SetText(subtitle or "")
+    if self.UpdatePreview then self:UpdatePreview() end
 end
 
 
@@ -871,39 +943,6 @@ function Config:FamilyFromPlateGroup(group)
     return "npc"
 end
 
-function Config:EnsureTargetAlphaDB()
-    local nameplates = FP.db and FP.db.nameplates
-    if not nameplates then return {} end
-
-    nameplates.targetAlpha = nameplates.targetAlpha or {}
-    local db = nameplates.targetAlpha
-    if db.enable == nil then db.enable = true end
-    if db.nonTarget == nil then db.nonTarget = 0.45 end
-    return db
-end
-
-function Config:EnsureMouseoverHighlightDB()
-    local nameplates = FP.db and FP.db.nameplates
-    if not nameplates then return {} end
-
-    nameplates.highlight = nameplates.highlight or {}
-    nameplates.highlight.mouseover = nameplates.highlight.mouseover or {}
-
-    local db = nameplates.highlight.mouseover
-    if db.enable == nil then db.enable = true end
-    if db.mode == nil then db.mode = "BLIZZARD" end
-    if tonumber(db.alpha) == nil then db.alpha = 0.4 end
-    if tonumber(db.padding) == nil then db.padding = 5 end
-    if tonumber(db.boxThickness) == nil then db.boxThickness = 1 end
-
-    db.color = db.color or {}
-    if tonumber(db.color.r) == nil then db.color.r = 1 end
-    if tonumber(db.color.g) == nil then db.color.g = 1 end
-    if tonumber(db.color.b) == nil then db.color.b = 1 end
-
-    return db
-end
-
 function Config:EnsureHighlightDB(unitDB)
     unitDB.highlight = unitDB.highlight or {}
 
@@ -912,6 +951,8 @@ function Config:EnsureHighlightDB(unitDB)
     if unitDB.highlight.enable == nil then
         if globalTarget.enable == nil then unitDB.highlight.enable = true else unitDB.highlight.enable = globalTarget.enable end
     end
+    if unitDB.highlight.style == nil then unitDB.highlight.style = "CLASSIC" end
+    if unitDB.highlight.nonTargetAlpha == nil then unitDB.highlight.nonTargetAlpha = 0.45 end
     if unitDB.highlight.mode == nil then unitDB.highlight.mode = globalTarget.mode or "HEALTHBAR_ICON" end
     if unitDB.highlight.padding == nil then unitDB.highlight.padding = globalTarget.padding or 7 end
     if unitDB.highlight.alpha == nil then unitDB.highlight.alpha = globalTarget.alpha or 0.92 end
@@ -969,54 +1010,22 @@ function Config:BuildGeneral()
         function() return FP.db.nameplates.enable ~= false end,
         function(v) FP.db.nameplates.enable = v end)
 
-    self:CreateCheck(p, "Fade Non-Target Plates", "Dims every nameplate except your current target, like the default UI.", 300, -28,
-        function() return self:EnsureTargetAlphaDB().enable ~= false end,
-        function(v) self:EnsureTargetAlphaDB().enable = v end)
+    self:CreateDescription(p, "FruitPlates is heavily focused on the |cff36f0b0arena environment|r. Most features rely on trusted unit tokens: arena1-5, arenapets, target, focus, and party/raid members. Due to 3.3.5a client limitations, open-world detection is more limited and usually depends on target, focus, mouseover, or party/raid data.", 22, -102, 560, 11)
 
-    self:CreateSlider(p, "Non-Target Alpha", "1.00 = no fade, 0.10 = almost invisible. Only applies while you have a target.", 300, -96, 0.1, 1.0, 0.05,
-        function() return self:EnsureTargetAlphaDB().nonTarget or 0.45 end,
-        function(v) self:EnsureTargetAlphaDB().nonTarget = v end)
+    self:CreateDescription(p, "For bug reports, include the FruitPlates version, your client language and the steps that reproduce the issue. The project is on GitHub under Fruitdealer1337/FruitPlates.", 22, -230, 560, 11)
 
-    self:CreateCheck(p, "Highlight Plate Under Cursor", "Marks the plate the mouse is hovering, like the default nameplates.", 22, -96,
-        function() return self:EnsureMouseoverHighlightDB().enable ~= false end,
-        function(v) self:EnsureMouseoverHighlightDB().enable = v end)
-
-    self:CreateDropdown(p, "Hover Style", nil, 24, -182, 210, MOUSEOVER_HIGHLIGHT_MODES,
-        function() return self:EnsureMouseoverHighlightDB().mode or "BLIZZARD" end,
-        function(v) self:EnsureMouseoverHighlightDB().mode = v end)
-
-    self:CreateSlider(p, "Hover Strength", "How visible the hover is.", 300, -182, 0.05, 1.0, 0.05,
-        function() return self:EnsureMouseoverHighlightDB().alpha or 0.4 end,
-        function(v) self:EnsureMouseoverHighlightDB().alpha = v end)
-
-    self:CreateSlider(p, "Hover Edge Size", "Gap around the bar for Selection Box, glow size for Outline Glow.", 24, -262, 0, 14, 1,
-        function() return self:EnsureMouseoverHighlightDB().padding or 5 end,
-        function(v) self:EnsureMouseoverHighlightDB().padding = v end)
-
-    self:CreateSlider(p, "Box Thickness", "Line weight of the Selection Box, in pixels.", 300, -262, 1, 6, 1,
-        function() return self:EnsureMouseoverHighlightDB().boxThickness or 1 end,
-        function(v) self:EnsureMouseoverHighlightDB().boxThickness = v end)
-
-    self:CreateSlider(p, "Click Area Padding", "Extra pixels around the healthbar that can be hovered and clicked.", 24, -342, 0, 20, 1,
-        function() return tonumber(FP.db.nameplates.hitboxPadding) or 4 end,
-        function(v) FP.db.nameplates.hitboxPadding = v end)
-
-    self:CreateSlider(p, "Plate Hit Height", "Empty click area below each plate. Lower it to reach plates stacked underneath.", 300, -342, 4, 40, 1,
-        function() return tonumber(FP.db.nameplates.hitboxHeight) or 28 end,
-        function(v) FP.db.nameplates.hitboxHeight = v end)
-
-    self:CreateDropdown(p, "Plate Update Rate", nil, 24, -422, 210, PLATE_UPDATE_RATES,
-        function() return tonumber(FP.db.nameplates.updateDivisor) or 2 end,
-        function(v) FP.db.nameplates.updateDivisor = tonumber(v) or 2 end)
-
-    self:CreateDescription(p, "FruitPlates is heavily focused on the |cff36f0b0arena environment|r. Most features rely on trusted unit tokens: arena1-5, arenapets, target, focus, and party/raid members. Due to 3.3.5a client limitations, open-world detection is more limited and usually depends on target, focus, mouseover, or party/raid data.", 22, -502, 560, 11)
-
-    self:CreateDescription(p, "|cffff4444IMPORTANT!!!|r FruitPlates is still in an early public testing stage. Bugs may happen during heavy gameplay or testing, so please report them properly if you find any. Every effort has been made to keep the addon optimized and lightweight. Future builds and updates will be posted in my GitHub repo.", 22, -630, 560, 11)
-
-    p:SetHeight(860)
+    p:SetHeight(460)
 end
 
 
+
+function Config:ArePlateOutlinesDisabled(group)
+    if group == "npcpet" then
+        return self:ArePlateOutlinesDisabled("npc") and self:ArePlateOutlinesDisabled("pet")
+    end
+    local db = self:GetUnitDB(group)
+    return db and db.health and FP:GetBarStyle(db.health.style) ~= "CLASSIC"
+end
 
 function Config:BuildPlateGroup(title, group, subtitle)
     self:ClearPage()
@@ -1024,13 +1033,29 @@ function Config:BuildPlateGroup(title, group, subtitle)
 
     self.plateTabs = self.plateTabs or {}
     local selected = self.plateTabs[group] or "healthbar"
+    local outlinesDisabled = self:ArePlateOutlinesDisabled(group)
+    if selected == "colors" and outlinesDisabled then
+        selected = "healthbar"
+        self:ResetCollapse()
+    end
     self.plateTabs[group] = selected
 
     local p = self.scrollChild
-    self:CreateTabs(p, PLATE_TABS, selected, function(tab)
+    local tabs = PLATE_TABS
+    if group == "enemy" or group == "friendly" then
+        tabs = {}
+        for i = 1, #PLATE_TABS do tabs[i] = PLATE_TABS[i] end
+        tabs[#tabs+1] = {label = "Absorption", value = "absorption", width = 90}
+    end
+    self:CreateTabs(p, tabs, selected, function(tab)
         self.plateTabs[group] = tab
         self:BuildPlateGroup(title, group, subtitle)
-    end)
+    end, function(tab) return tab == "colors" and self:ArePlateOutlinesDisabled(group) end)
+
+    if selected == "absorption" and (group == "enemy" or group == "friendly") then
+        self:BuildAbsorptionTab(group)
+        return
+    end
 
     if group == "enemy" then
         if selected == "healthbar" then
@@ -1075,6 +1100,76 @@ function Config:BuildPlateGroup(title, group, subtitle)
     end
 end
 
+function Config:BuildAbsorptionTab(group)
+    local p = self.scrollChild
+    local db = FP.db.nameplates.absorption[group]
+    self:CreateSubDivider(p, "Absorption (Arena Only)", -48)
+    self:CreateCheck(p, "Enable Absorption", nil, 22, -85,
+        function() return db.enable == true end,
+        function(v) db.enable = v end)
+    self:CreateSlider(p, "Texture Alpha", nil, 24, -152, 0.10, 1.0, 0.05,
+        function() return db.alpha or 0.75 end,
+        function(v) db.alpha = v end)
+    self:CreateColorPicker(p, "Absorption Color", nil, 300, -145,
+        function() return db.color end,
+        function(r, g, b) db.color.r, db.color.g, db.color.b = r, g, b end)
+    self:CreateCheck(p, "Show Absorption Overflow", nil, 22, -215,
+        function() return db.overflow ~= false end,
+        function(v) db.overflow = v end)
+    self:CreateDescription(p, "Arena only. Estimated remaining absorption from Season 8 gear and talent statistics. School-specific wards are not displayed. Unknown or ambiguous amounts may be omitted.", 24, -275, 540, 11)
+    p:SetHeight(390)
+end
+
+function Config:CreateHealthStyleControls(p, group, y)
+    local function first() return self:GetUnitDB(group).health end
+    self:CreateDropdown(p, "Nameplate Style", nil, 300, y, 190, NAMEPLATE_STYLES,
+        function() return FP:GetBarStyle(first().style) end,
+        function(v)
+            self:ForEachUnit(group, function(db) db.health.style = v end)
+            if p.tabRefresh then
+                for i = 1, #p.tabRefresh do p.tabRefresh[i]() end
+            end
+        end)
+end
+
+function Config:CreateHealthTextControls(p, group, y)
+    local function first() return self:GetUnitDB(group).health end
+    local function each(func)
+        self:ForEachUnit(group, function(db) func(db.health) end)
+    end
+    self:CreateSubDivider(p, "Health Text Settings", y)
+    self:CreateDropdown(p, "Health Text", nil, 24, y - 48, 190, HEALTH_TEXT_FORMATS,
+        function() return first().text.enable and (first().text.format or "CURRENT_PERCENT") or "NONE" end,
+        function(v)
+            each(function(health)
+                health.text.enable = v ~= "NONE"
+                if v ~= "NONE" then health.text.format = v end
+            end)
+        end)
+    self:CreateSlider(p, "Health Text Size", nil, 300, y - 70, 6, 24, 1,
+        function() return first().text.fontSize or 10 end,
+        function(v) each(function(health) health.text.fontSize = v end) end)
+    self:CreateColorPicker(p, "Health Text Color", nil, 24, y - 125,
+        function() return first().text.color end,
+        function(r, g, b) each(function(health)
+            local c = health.text.color
+            c.r, c.g, c.b = r, g, b
+        end) end)
+    self:CreateCheck(p, "Enable Text Outline", nil, 22, y - 230,
+        function() return first().text.outline.enable == true end,
+        function(v) each(function(health) health.text.outline.enable = v end) end)
+    self:CreateSlider(p, "Text Outline Thickness", nil, 300, y - 250, 0.1, 1.5, 0.1,
+        function() return first().text.outline.thickness or 1 end,
+        function(v) each(function(health) health.text.outline.thickness = v end) end)
+    self:CreateColorPicker(p, "Text Outline Color", nil, 24, y - 290,
+        function() return first().text.outline.color end,
+        function(r, g, b) each(function(health)
+            local c = health.text.outline.color
+            c.r, c.g, c.b = r, g, b
+        end) end)
+    return y - 415
+end
+
 function Config:BuildPlateHealthbarTab(group)
     local p = self.scrollChild
     local function each(func) self:ForEachUnit(group, func) end
@@ -1106,10 +1201,11 @@ function Config:BuildPlateHealthbarTab(group)
         self:CreateSlider(p, "Height", nil, 300, y - 30, 4, 34, 1,
             function() return first().health.height or 10 end,
             function(v) each(function(db) db.health.height = v end) end)
-        self:CreateDropdown(p, "Texture", nil, 24, y - 112, 190, TEXTURES,
+        self:CreateDropdown(p, "Texture", nil, 24, y - 112, 190, FP.StatusbarTextureOptions,
             function() return self:GetHealthbarTexture(first()) end,
             function(v) self:SetHealthbarTextureForGroup(group, v) end)
-        y = y - 222
+        self:CreateHealthStyleControls(p, group, y - 112)
+        y = y - 220
     end
 
     local colorsOpen = self:CreatePlateCollapsibleSection(p, group, "Colors", "healthbar.colors", y)
@@ -1179,10 +1275,10 @@ function Config:BuildPlateTextTab(group)
         self:CreateDropdown(p, "Name Anchor", nil, 300, row1, 150, TEXT_ANCHORS,
             function() return first().name.anchor or "LEFT" end,
             function(v) each(function(db) db.name.anchor = v end) end)
-        self:CreateSlider(p, "Name X", nil, 24, row2, -100, 100, 1,
+        self:CreateSlider(p, "Name X", nil, 24, row2, -100, 100, 0.1,
             function() return first().name.xOffset or 0 end,
             function(v) each(function(db) db.name.xOffset = v end) end)
-        self:CreateSlider(p, "Name Y", "0 is the default text baseline.", 300, row2, -60, 60, 1,
+        self:CreateSlider(p, "Name Y", "0 is the default text baseline.", 300, row2, -60, 60, 0.1,
             function() return first().name.yOffset or 0 end,
             function(v) each(function(db) db.name.yOffset = v end) end)
         self:CreateColorPicker(p, "Name Color", nil, 24, nameColorRow,
@@ -1205,10 +1301,10 @@ function Config:BuildPlateTextTab(group)
         self:CreateDropdown(p, "Level Anchor", nil, 300, row3, 150, TEXT_ANCHORS,
             function() return first().level.anchor or "RIGHT" end,
             function(v) each(function(db) db.level.anchor = v end) end)
-        self:CreateSlider(p, "Level X", nil, 24, row4, -100, 100, 1,
+        self:CreateSlider(p, "Level X", nil, 24, row4, -100, 100, 0.1,
             function() return first().level.xOffset or 0 end,
             function(v) each(function(db) db.level.xOffset = v end) end)
-        self:CreateSlider(p, "Level Y", "0 is the default text baseline.", 300, row4, -60, 60, 1,
+        self:CreateSlider(p, "Level Y", "0 is the default text baseline.", 300, row4, -60, 60, 0.1,
             function() return first().level.yOffset or 0 end,
             function(v) each(function(db) db.level.yOffset = v end) end)
         self:CreateColorPicker(p, "Level Color", nil, 24, levelColorRow,
@@ -1219,7 +1315,7 @@ function Config:BuildPlateTextTab(group)
                     c.r, c.g, c.b = r, g, b
                 end)
             end)
-        y = levelColorRow - 170
+        y = self:CreateHealthTextControls(p, group, levelColorRow - 106)
     end
 
     p:SetHeight(math.max(330, math.abs(y) + 120))
@@ -1262,10 +1358,10 @@ function Config:BuildPlateIconsTab(group)
         self:CreateSlider(p, "Raid Size", nil, 24, y - 10, 8, 48, 1,
             function() return db.raidIcons[family .. "Size"] or db.raidIcons.size or db.size or 18 end,
             function(v) db.raidIcons[family .. "Size"] = v end)
-        self:CreateSlider(p, "Raid X", nil, 300, y - 10, -100, 100, 1,
+        self:CreateSlider(p, "Raid X", nil, 300, y - 10, -100, 100, 0.1,
             function() return OffsetGet(db.raidIcons, "X", db.xOffset or 0) end,
             function(v) OffsetSet(db.raidIcons, "X", v) end)
-        self:CreateSlider(p, "Raid Y", nil, 24, y - 84, -80, 100, 1,
+        self:CreateSlider(p, "Raid Y", nil, 24, y - 84, -80, 100, 0.1,
             function() return OffsetGet(db.raidIcons, "Y", db.yOffset or 10) end,
             function(v) OffsetSet(db.raidIcons, "Y", v) end)
         y = y - 190
@@ -1280,10 +1376,10 @@ function Config:BuildPlateIconsTab(group)
         self:CreateSlider(p, "Zoom In", nil, 300, y - 10, 0, 20, 1,
             function() return db.classIcons[family .. "Zoom"] or db.classIcons.zoom or 0 end,
             function(v) db.classIcons[family .. "Zoom"] = v end)
-        self:CreateSlider(p, "Class X", nil, 24, y - 84, -100, 100, 1,
+        self:CreateSlider(p, "Class X", nil, 24, y - 84, -100, 100, 0.1,
             function() return OffsetGet(db.classIcons, "X", db.xOffset or 0) end,
             function(v) OffsetSet(db.classIcons, "X", v) end)
-        self:CreateSlider(p, "Class Y", nil, 300, y - 84, -80, 100, 1,
+        self:CreateSlider(p, "Class Y", nil, 300, y - 84, -80, 100, 0.1,
             function() return OffsetGet(db.classIcons, "Y", db.yOffset or 10) end,
             function(v) OffsetSet(db.classIcons, "Y", v) end)
         y = y - 190
@@ -1368,7 +1464,21 @@ function Config:BuildPlateHighlightTab(group)
         function() return hdb().enable ~= false end,
         function(v) each(function(db) self:EnsureHighlightDB(db).enable = v end) end)
 
-    local y = -126
+    self:CreateDropdown(p, "Highlight Style", nil, 24, -120, 210, HIGHLIGHT_STYLES,
+        function() return hdb().style or "CLASSIC" end,
+        function(v) each(function(db) self:EnsureHighlightDB(db).style = v end) end,
+        function() self:BuildPlatePageByGroup(group) end)
+
+    if hdb().style == "BLIZZARD" then
+        self:CreateSlider(p, "Non-target Opacity", nil, 24, -220, 0.1, 1, 0.05,
+            function() return hdb().nonTargetAlpha or 0.45 end,
+            function(v) each(function(db) self:EnsureHighlightDB(db).nonTargetAlpha = v end) end)
+        self:CreateDescription(p, "Your target stays fully visible. Other plates fade until you clear your target.", 24, -300, 490, 10)
+        p:SetHeight(390)
+        return
+    end
+
+    local y = -210
     local settingsOpen = self:CreatePlateCollapsibleSection(p, group, "Settings", "highlight.settings", y)
     y = y - 70
     if settingsOpen then
@@ -1438,10 +1548,11 @@ function Config:BuildNPCPetHealthbarTab()
         self:CreateSlider(p, "NPC Height", nil, 300, y - 10, 4, 34, 1,
             function() return npc().health.height or 10 end,
             function(v) eachNPC(function(db) db.health.height = v end) end)
-        self:CreateDropdown(p, "Texture", nil, 24, y - 82, 190, TEXTURES,
+        self:CreateDropdown(p, "Texture", nil, 24, y - 82, 190, FP.StatusbarTextureOptions,
             function() return self:GetHealthbarTexture(npc()) end,
             function(v) eachNPC(function(db) db.health.statusbar = v end) end)
-        y = y - 215
+        self:CreateHealthStyleControls(p, "npc", y - 82)
+        y = y - 190
     end
 
     local petOpen = self:CreatePlateCollapsibleSection(p, "npcpet", "Pet Settings", "healthbar.pet", y)
@@ -1454,10 +1565,11 @@ function Config:BuildNPCPetHealthbarTab()
             function() return pet().health.height or 8 end,
             function(v) eachPet(function(db) db.health.height = v end) end)
         self:CreateDescription(p, "Pet settings only work when FruitPlates knows the plate is really a pet. In arenas, party, or raid this is ALWAYS reliable. In the open world, the old 3.3.5a client often does not tell addons that a visible nameplate is a pet until you target or mouseover it. Until then, friendly pets use Friendly NPC settings and enemy pets use Enemy Plate settings.", 24, y - 82, 540)
-        self:CreateDropdown(p, "Texture", nil, 24, y - 162, 190, TEXTURES,
+        self:CreateDropdown(p, "Texture", nil, 24, y - 162, 190, FP.StatusbarTextureOptions,
             function() return self:GetHealthbarTexture(pet()) end,
             function(v) eachPet(function(db) db.health.statusbar = v end) end)
-        y = y - 295
+        self:CreateHealthStyleControls(p, "pet", y - 162)
+        y = y - 270
     end
 
     local colorsOpen = self:CreatePlateCollapsibleSection(p, "npcpet", "Colors", "healthbar.colors", y)
@@ -1529,10 +1641,10 @@ function Config:BuildNPCPetTextTab()
         self:CreateDropdown(p, "NPC Name Anchor", nil, 300, row1, 150, TEXT_ANCHORS,
             function() return npc().name.anchor or "LEFT" end,
             function(v) eachNPC(function(db) db.name.anchor = v end) end)
-        self:CreateSlider(p, "NPC Name X", nil, 24, row2, -100, 100, 1,
+        self:CreateSlider(p, "NPC Name X", nil, 24, row2, -100, 100, 0.1,
             function() return npc().name.xOffset or 0 end,
             function(v) eachNPC(function(db) db.name.xOffset = v end) end)
-        self:CreateSlider(p, "NPC Name Y", nil, 300, row2, -60, 60, 1,
+        self:CreateSlider(p, "NPC Name Y", nil, 300, row2, -60, 60, 0.1,
             function() return npc().name.yOffset or 0 end,
             function(v) eachNPC(function(db) db.name.yOffset = v end) end)
         self:CreateColorPicker(p, "NPC Name Color", nil, 24, nameColorRow,
@@ -1546,16 +1658,16 @@ function Config:BuildNPCPetTextTab()
         self:CreateSlider(p, "NPC Level Size", nil, 24, row3, 6, 28, 1,
             function() return npc().level.fontSize or 9 end,
             function(v) eachNPC(function(db) db.level.fontSize = v end) end)
-        self:CreateSlider(p, "NPC Level X", nil, 300, row3, -100, 100, 1,
+        self:CreateSlider(p, "NPC Level X", nil, 300, row3, -100, 100, 0.1,
             function() return npc().level.xOffset or 0 end,
             function(v) eachNPC(function(db) db.level.xOffset = v end) end)
-        self:CreateSlider(p, "NPC Level Y", nil, 24, row4, -60, 60, 1,
+        self:CreateSlider(p, "NPC Level Y", nil, 24, row4, -60, 60, 0.1,
             function() return npc().level.yOffset or 0 end,
             function(v) eachNPC(function(db) db.level.yOffset = v end) end)
         self:CreateColorPicker(p, "NPC Level Color", nil, 300, row4,
             function() return self:EnsureTextColor(npc().level, 1, 1, 1) end,
             function(r, g, b) eachNPC(function(db) local c = self:EnsureTextColor(db.level, 1, 1, 1); c.r, c.g, c.b = r, g, b end) end)
-        y = levelColorRow - 140
+        y = self:CreateHealthTextControls(p, "npc", levelColorRow - 106)
     end
 
     local petOpen = self:CreatePlateCollapsibleSection(p, "npcpet", "Pet Text", "text.pet", y)
@@ -1577,10 +1689,10 @@ function Config:BuildNPCPetTextTab()
         self:CreateDropdown(p, "Pet Name Anchor", nil, 300, row1, 150, TEXT_ANCHORS,
             function() return pet().name.anchor or "LEFT" end,
             function(v) eachPet(function(db) db.name.anchor = v end) end)
-        self:CreateSlider(p, "Pet Name X", nil, 24, row2, -100, 100, 1,
+        self:CreateSlider(p, "Pet Name X", nil, 24, row2, -100, 100, 0.1,
             function() return pet().name.xOffset or 0 end,
             function(v) eachPet(function(db) db.name.xOffset = v end) end)
-        self:CreateSlider(p, "Pet Name Y", nil, 300, row2, -60, 60, 1,
+        self:CreateSlider(p, "Pet Name Y", nil, 300, row2, -60, 60, 0.1,
             function() return pet().name.yOffset or 0 end,
             function(v) eachPet(function(db) db.name.yOffset = v end) end)
         self:CreateColorPicker(p, "Pet Name Color", nil, 24, nameColorRow,
@@ -1594,16 +1706,16 @@ function Config:BuildNPCPetTextTab()
         self:CreateSlider(p, "Pet Level Size", nil, 24, row3, 6, 28, 1,
             function() return pet().level.fontSize or 9 end,
             function(v) eachPet(function(db) db.level.fontSize = v end) end)
-        self:CreateSlider(p, "Pet Level X", nil, 300, row3, -100, 100, 1,
+        self:CreateSlider(p, "Pet Level X", nil, 300, row3, -100, 100, 0.1,
             function() return pet().level.xOffset or 0 end,
             function(v) eachPet(function(db) db.level.xOffset = v end) end)
-        self:CreateSlider(p, "Pet Level Y", nil, 24, row4, -60, 60, 1,
+        self:CreateSlider(p, "Pet Level Y", nil, 24, row4, -60, 60, 0.1,
             function() return pet().level.yOffset or 0 end,
             function(v) eachPet(function(db) db.level.yOffset = v end) end)
         self:CreateColorPicker(p, "Pet Level Color", nil, 300, row4,
             function() return self:EnsureTextColor(pet().level, 1, 1, 1) end,
             function(r, g, b) eachPet(function(db) local c = self:EnsureTextColor(db.level, 1, 1, 1); c.r, c.g, c.b = r, g, b end) end)
-        y = levelColorRow - 140
+        y = self:CreateHealthTextControls(p, "pet", levelColorRow - 106)
     end
 
     p:SetHeight(math.max(380, math.abs(y) + 120))
@@ -1629,10 +1741,10 @@ function Config:BuildNPCPetIconsTab()
         self:CreateSlider(p, "NPC Raid Size", nil, 24, y - 10, 8, 48, 1,
             function() return db.raidIcons.npcSize or db.raidIcons.size or db.size or 18 end,
             function(v) db.raidIcons.npcSize = v end)
-        self:CreateSlider(p, "NPC Raid X", nil, 300, y - 10, -100, 100, 1,
+        self:CreateSlider(p, "NPC Raid X", nil, 300, y - 10, -100, 100, 0.1,
             function() return db.raidIcons.npcXOffset or db.raidIcons.xOffset or db.xOffset or 0 end,
             function(v) db.raidIcons.npcXOffset = v end)
-        self:CreateSlider(p, "NPC Raid Y", nil, 24, y - 84, -80, 100, 1,
+        self:CreateSlider(p, "NPC Raid Y", nil, 24, y - 84, -80, 100, 0.1,
             function() return db.raidIcons.npcYOffset or db.raidIcons.yOffset or db.yOffset or 10 end,
             function(v) db.raidIcons.npcYOffset = v end)
         y = y - 190
@@ -1644,10 +1756,10 @@ function Config:BuildNPCPetIconsTab()
         self:CreateSlider(p, "Pet Raid Size", nil, 24, y - 10, 8, 48, 1,
             function() return db.raidIcons.petSize or db.raidIcons.npcSize or db.raidIcons.size or db.size or 18 end,
             function(v) db.raidIcons.petSize = v end)
-        self:CreateSlider(p, "Pet Raid X", nil, 300, y - 10, -100, 100, 1,
+        self:CreateSlider(p, "Pet Raid X", nil, 300, y - 10, -100, 100, 0.1,
             function() return db.raidIcons.petXOffset or db.raidIcons.npcXOffset or db.raidIcons.xOffset or db.xOffset or 0 end,
             function(v) db.raidIcons.petXOffset = v end)
-        self:CreateSlider(p, "Pet Raid Y", nil, 24, y - 84, -80, 100, 1,
+        self:CreateSlider(p, "Pet Raid Y", nil, 24, y - 84, -80, 100, 0.1,
             function() return db.raidIcons.petYOffset or db.raidIcons.npcYOffset or db.raidIcons.yOffset or db.yOffset or 10 end,
             function(v) db.raidIcons.petYOffset = v end)
         y = y - 190
@@ -1665,7 +1777,7 @@ function Config:BuildNPCPetColorsOutlineTab()
     local function pet() return self:GetUnitDB("pet") end
 
     local y = -54
-    local npcOpen = self:CreatePlateCollapsibleSection(p, "npcpet", "NPC Healthbar Outline", "outlines.npc", y)
+    local npcOpen = self:CreatePlateCollapsibleSection(p, "npcpet", "NPC Healthbar Outline", "outlines.npc", y, nil, self:ArePlateOutlinesDisabled("npc"))
     y = y - 70
     if npcOpen then
         self:CreateCheck(p, "Enable NPC Outline", nil, 22, y - 8,
@@ -1683,7 +1795,7 @@ function Config:BuildNPCPetColorsOutlineTab()
         y = y - 260
     end
 
-    local petOpen = self:CreatePlateCollapsibleSection(p, "npcpet", "Pet Healthbar Outline", "outlines.pet", y)
+    local petOpen = self:CreatePlateCollapsibleSection(p, "npcpet", "Pet Healthbar Outline", "outlines.pet", y, nil, self:ArePlateOutlinesDisabled("pet"))
     y = y - 70
     if petOpen then
         self:CreateCheck(p, "Enable Pet Outline", nil, 22, y - 8,
@@ -1733,10 +1845,11 @@ function Config:BuildEnemyPlateHealthbarTab()
         self:CreateSlider(p, "Height", nil, 300, y - 30, 4, 34, 1,
             function() return first().health.height or 10 end,
             function(v) each(function(db) db.health.height = v end) end)
-        self:CreateDropdown(p, "Texture", nil, 24, y - 112, 190, TEXTURES,
+        self:CreateDropdown(p, "Texture", nil, 24, y - 112, 190, FP.StatusbarTextureOptions,
             function() return self:GetHealthbarTexture(first()) end,
             function(v) self:SetHealthbarTextureForGroup(group, v) end)
-        y = y - 222
+        self:CreateHealthStyleControls(p, group, y - 112)
+        y = y - 220
     end
 
     local colorsOpen = self:CreateEnemyCollapsibleSection(p, "Colors", "healthbar.colors", y)
@@ -1793,10 +1906,10 @@ function Config:BuildEnemyPlateTextTab()
         self:CreateDropdown(p, "Name Anchor", nil, 300, row1, 150, TEXT_ANCHORS,
             function() return first().name.anchor or "LEFT" end,
             function(v) each(function(db) db.name.anchor = v end) end)
-        self:CreateSlider(p, "Name X", nil, 24, row2, -100, 100, 1,
+        self:CreateSlider(p, "Name X", nil, 24, row2, -100, 100, 0.1,
             function() return first().name.xOffset or 0 end,
             function(v) each(function(db) db.name.xOffset = v end) end)
-        self:CreateSlider(p, "Name Y", "0 is the default text baseline.", 300, row2, -60, 60, 1,
+        self:CreateSlider(p, "Name Y", "0 is the default text baseline.", 300, row2, -60, 60, 0.1,
             function() return first().name.yOffset or 0 end,
             function(v) each(function(db) db.name.yOffset = v end) end)
         self:CreateColorPicker(p, "Name Color", nil, 24, nameColorRow,
@@ -1819,10 +1932,10 @@ function Config:BuildEnemyPlateTextTab()
         self:CreateDropdown(p, "Level Anchor", nil, 300, row3, 150, TEXT_ANCHORS,
             function() return first().level.anchor or "RIGHT" end,
             function(v) each(function(db) db.level.anchor = v end) end)
-        self:CreateSlider(p, "Level X", nil, 24, row4, -100, 100, 1,
+        self:CreateSlider(p, "Level X", nil, 24, row4, -100, 100, 0.1,
             function() return first().level.xOffset or 0 end,
             function(v) each(function(db) db.level.xOffset = v end) end)
-        self:CreateSlider(p, "Level Y", "0 is the default text baseline.", 300, row4, -60, 60, 1,
+        self:CreateSlider(p, "Level Y", "0 is the default text baseline.", 300, row4, -60, 60, 0.1,
             function() return first().level.yOffset or 0 end,
             function(v) each(function(db) db.level.yOffset = v end) end)
         self:CreateColorPicker(p, "Level Color", nil, 24, levelColorRow,
@@ -1833,7 +1946,7 @@ function Config:BuildEnemyPlateTextTab()
                     c.r, c.g, c.b = r, g, b
                 end)
             end)
-        y = levelColorRow - 230
+        y = self:CreateHealthTextControls(p, group, levelColorRow - 106)
     end
 
     p:SetHeight(math.max(330, math.abs(y) + 120))
@@ -1876,10 +1989,10 @@ function Config:BuildEnemyPlateIconsTab()
         self:CreateSlider(p, "Raid Size", nil, 24, y - 10, 8, 48, 1,
             function() return db.raidIcons[family .. "Size"] or db.raidIcons.size or db.size or 18 end,
             function(v) db.raidIcons[family .. "Size"] = v end)
-        self:CreateSlider(p, "Raid X", nil, 300, y - 10, -100, 100, 1,
+        self:CreateSlider(p, "Raid X", nil, 300, y - 10, -100, 100, 0.1,
             function() return OffsetGet(db.raidIcons, "X", db.xOffset or 0) end,
             function(v) OffsetSet(db.raidIcons, "X", v) end)
-        self:CreateSlider(p, "Raid Y", nil, 24, y - 84, -80, 100, 1,
+        self:CreateSlider(p, "Raid Y", nil, 24, y - 84, -80, 100, 0.1,
             function() return OffsetGet(db.raidIcons, "Y", db.yOffset or 10) end,
             function(v) OffsetSet(db.raidIcons, "Y", v) end)
         y = y - 190
@@ -1894,10 +2007,10 @@ function Config:BuildEnemyPlateIconsTab()
         self:CreateSlider(p, "Zoom In", nil, 300, y - 10, 0, 20, 1,
             function() return db.classIcons[family .. "Zoom"] or db.classIcons.zoom or 0 end,
             function(v) db.classIcons[family .. "Zoom"] = v end)
-        self:CreateSlider(p, "Class X", nil, 24, y - 84, -100, 100, 1,
+        self:CreateSlider(p, "Class X", nil, 24, y - 84, -100, 100, 0.1,
             function() return OffsetGet(db.classIcons, "X", db.xOffset or 0) end,
             function(v) OffsetSet(db.classIcons, "X", v) end)
-        self:CreateSlider(p, "Class Y", nil, 300, y - 84, -80, 100, 1,
+        self:CreateSlider(p, "Class Y", nil, 300, y - 84, -80, 100, 0.1,
             function() return OffsetGet(db.classIcons, "Y", db.yOffset or 10) end,
             function(v) OffsetSet(db.classIcons, "Y", v) end)
         y = y - 190
@@ -1964,51 +2077,7 @@ function Config:BuildEnemyPlateColorsOutlineTab()
 end
 
 function Config:BuildEnemyPlateHighlightTab()
-    local p = self.scrollChild
-    local group = "enemy"
-    local function each(func) self:ForEachUnit(group, func) end
-    local function first() return self:GetUnitDB(group) end
-    local function hdb() return self:EnsureHighlightDB(first()) end
-
-    self:CreateCheck(p, "Enable Highlight", nil, 22, -54,
-        function() return hdb().enable ~= false end,
-        function(v) each(function(db) self:EnsureHighlightDB(db).enable = v end) end)
-
-    local y = -126
-    local settingsOpen = self:CreateEnemyCollapsibleSection(p, "Settings", "highlight.settings", y)
-    y = y - 70
-    if settingsOpen then
-        self:CreateDropdown(p, "Highlight Mode", nil, 24, y - 8, 210, HIGHLIGHT_MODES,
-            function() return hdb().mode or "HEALTHBAR_ICON" end,
-            function(v) each(function(db) self:EnsureHighlightDB(db).mode = v end) end)
-
-        self:CreateSlider(p, "Glow Size", nil, 300, y - 31, 2, 14, 1,
-            function() return hdb().padding or 8 end,
-            function(v) each(function(db) self:EnsureHighlightDB(db).padding = v end) end)
-
-        self:CreateSlider(p, "Glow Alpha", nil, 24, y - 106, 0.05, 1.0, 0.05,
-            function() return hdb().alpha or 0.85 end,
-            function(v) each(function(db) self:EnsureHighlightDB(db).alpha = v end) end)
-        y = y - 220
-    end
-
-    local colorOpen = self:CreateEnemyCollapsibleSection(p, "Color", "highlight.color", y)
-    y = y - 70
-    if colorOpen then
-        self:CreateColorPicker(p, "Enemy Target Highlight", nil, 24, y - 8,
-            function() return hdb().color end,
-            function(r, g, b)
-                each(function(db)
-                    local hl = self:EnsureHighlightDB(db)
-                    hl.color.r = r
-                    hl.color.g = g
-                    hl.color.b = b
-                end)
-            end)
-        y = y - 210
-    end
-
-    p:SetHeight(math.max(330, math.abs(y) + 120))
+    self:BuildPlateHighlightTab("enemy")
 end
 function Config:BuildEnemyPlates()
     self:BuildPlateGroup("Enemy Plates", "enemy", "Enemy player plate controls.")
@@ -2059,13 +2128,13 @@ function Config:BuildCastBar()
             self:CreateSlider(p, "Height", nil, 300, y - 10, 3, 28, 1,
                 function() return first().height or 8 end,
                 function(v) each(function(cb) cb.height = v end) end)
-            self:CreateSlider(p, "Cast Bar X", nil, 24, y - 84, -100, 100, 1,
+            self:CreateSlider(p, "Cast Bar X", nil, 24, y - 84, -100, 100, 0.1,
                 function() return first().xOffset or 0 end,
                 function(v) each(function(cb) cb.xOffset = v end) end)
-            self:CreateSlider(p, "Cast Bar Y", nil, 300, y - 84, -80, 80, 1,
+            self:CreateSlider(p, "Cast Bar Y", nil, 300, y - 84, -80, 80, 0.1,
                 function() return first().yOffset or -4 end,
                 function(v) each(function(cb) cb.yOffset = v end) end)
-            self:CreateDropdown(p, "Texture", nil, 24, y - 162, 190, TEXTURES,
+            self:CreateDropdown(p, "Texture", nil, 24, y - 162, 190, FP.StatusbarTextureOptions,
                 function() return root.statusbar or "FurtiPlates Shade" end,
                 function(v) root.statusbar = v end)
             y = y - 270
@@ -2107,19 +2176,19 @@ function Config:BuildCastBar()
             self:CreateSlider(p, "Spell Size", nil, 24, y - 10, 6, 24, 1,
                 function() return first().spellNameFontSize or first().fontSize or 9 end,
                 function(v) each(function(cb) cb.spellNameFontSize = v end) end)
-            self:CreateSlider(p, "Spell X", nil, 300, y - 10, -100, 100, 1,
+            self:CreateSlider(p, "Spell X", nil, 300, y - 10, -100, 100, 0.1,
                 function() return first().spellNameOffsetX or 3 end,
                 function(v) each(function(cb) cb.spellNameOffsetX = v end) end)
-            self:CreateSlider(p, "Spell Y", nil, 24, y - 84, -60, 60, 1,
+            self:CreateSlider(p, "Spell Y", nil, 24, y - 84, -60, 60, 0.1,
                 function() return first().spellNameOffsetY or 0 end,
                 function(v) each(function(cb) cb.spellNameOffsetY = v end) end)
             self:CreateSlider(p, "Time Size", nil, 300, y - 84, 6, 24, 1,
                 function() return first().timeFontSize or first().fontSize or 9 end,
                 function(v) each(function(cb) cb.timeFontSize = v end) end)
-            self:CreateSlider(p, "Time X", nil, 24, y - 158, -100, 100, 1,
+            self:CreateSlider(p, "Time X", nil, 24, y - 158, -100, 100, 0.1,
                 function() return first().timeOffsetX or -3 end,
                 function(v) each(function(cb) cb.timeOffsetX = v end) end)
-            self:CreateSlider(p, "Time Y", nil, 300, y - 158, -60, 60, 1,
+            self:CreateSlider(p, "Time Y", nil, 300, y - 158, -60, 60, 0.1,
                 function() return first().timeOffsetY or 0 end,
                 function(v) each(function(cb) cb.timeOffsetY = v end) end)
             y = y - 270
@@ -2131,10 +2200,10 @@ function Config:BuildCastBar()
             self:CreateSlider(p, "State Size", nil, 24, y - 10, 6, 24, 1,
                 function() return first().stateTextFontSize or first().spellNameFontSize or first().fontSize or 9 end,
                 function(v) each(function(cb) cb.stateTextFontSize = v end) end)
-            self:CreateSlider(p, "State X", nil, 300, y - 10, -100, 100, 1,
+            self:CreateSlider(p, "State X", nil, 300, y - 10, -100, 100, 0.1,
                 function() return first().stateTextOffsetX or 0 end,
                 function(v) each(function(cb) cb.stateTextOffsetX = v end) end)
-            self:CreateSlider(p, "State Y", nil, 24, y - 84, -60, 60, 1,
+            self:CreateSlider(p, "State Y", nil, 24, y - 84, -60, 60, 0.1,
                 function() return first().stateTextOffsetY or 0 end,
                 function(v) each(function(cb) cb.stateTextOffsetY = v end) end)
             y = y - 190
@@ -2152,10 +2221,10 @@ function Config:BuildCastBar()
             self:CreateSlider(p, "Icon Size", nil, 24, y - 10, 6, 48, 1,
                 function() return first().iconSize or 16 end,
                 function(v) each(function(cb) cb.iconSize = v end) end)
-            self:CreateSlider(p, "Icon X", nil, 300, y - 10, -80, 80, 1,
+            self:CreateSlider(p, "Icon X", nil, 300, y - 10, -80, 80, 0.1,
                 function() return first().iconOffsetX or -3 end,
                 function(v) each(function(cb) cb.iconOffsetX = v end) end)
-            self:CreateSlider(p, "Icon Y", nil, 24, y - 84, -60, 60, 1,
+            self:CreateSlider(p, "Icon Y", nil, 24, y - 84, -60, 60, 0.1,
                 function() return first().iconOffsetY or 0 end,
                 function(v) each(function(cb) cb.iconOffsetY = v end) end)
             y = y - 190
@@ -2244,31 +2313,6 @@ function Config:EnsureAurasDB()
     if db.auras.showSwipe == nil then db.auras.showSwipe = true end
     if db.auras.swipeAlpha == nil then db.auras.swipeAlpha = 0.55 end
 
-    -- Enemy Buffs&Debuffs now uses the priority layout only.
-    -- Drop older row-mode keys so old profiles do not keep stale settings around.
-    db.auras.displayStyle = nil
-    db.auras.showDebuffs = nil
-    db.auras.showBuffs = nil
-    db.auras.spells = nil
-    db.auras.colorTypes = nil
-    db.auras.showOnPlayers = nil
-    db.auras.showOnPets = nil
-    db.auras.showOnNPC = nil
-    db.auras.showOnEnemy = nil
-    db.auras.showOnFriend = nil
-    db.auras.showOnNeutral = nil
-
-    local units = db.auras.units
-    units.enemyPlayer = units.enemyPlayer or {}
-    units.enemyPet = units.enemyPet or {}
-    units.npcTarget = units.npcTarget or {}
-    if units.enemyPlayer.enable == nil then units.enemyPlayer.enable = true end
-    if units.enemyPet.enable == nil then units.enemyPet.enable = true end
-    if units.npcTarget.enable == nil then units.npcTarget.enable = true end
-    units.friendlyPlayer = nil
-    units.friendlyPet = nil
-    units.enemyNPC = nil
-    units.friendlyNPC = nil
     return db.auras
 end
 
@@ -2301,7 +2345,7 @@ function Config:GetAuraPrioritySlotDB(key)
     elseif key == "right" then
         if slot.enable == nil then slot.enable = true end
         if slot.size == nil then slot.size = 20 end
-        if slot.maxIcons == nil then slot.maxIcons = 4 end
+        if slot.maxIcons == nil then slot.maxIcons = 2 end
         if slot.spacing == nil then slot.spacing = 2 end
         if slot.xOffset == nil then slot.xOffset = 25 end
         if slot.yOffset == nil then slot.yOffset = 0 end
@@ -2354,6 +2398,9 @@ function Config:EnsureFriendlyAurasDB()
     friendly.whitelist = friendly.whitelist or {}
     friendly.whitelist.spells = friendly.whitelist.spells or {}
     friendly.whitelist.names = friendly.whitelist.names or {}
+    friendly.blacklist = friendly.blacklist or {}
+    friendly.blacklist.spells = friendly.blacklist.spells or {}
+    friendly.blacklist.names = friendly.blacklist.names or {}
 
     if friendly.enable == nil then friendly.enable = true end
     if friendly.hidePermanent == nil then friendly.hidePermanent = true end
@@ -2373,139 +2420,13 @@ function Config:GetFriendlyAuraUnitDB(key)
     return friendly.units[key]
 end
 
-function Config:BuildPrioritySlotControls(p, key, x, y)
-    local firstRowY = y
-    self:CreateCheck(p, "Enable", nil, x, firstRowY,
-        function() return self:GetAuraPrioritySlotDB(key).enable ~= false end,
-        function(v) self:GetAuraPrioritySlotDB(key).enable = v end)
-    self:CreateSlider(p, key == "bottom" and "Icon Size" or "Size", nil, x + 300, firstRowY, 10, 72, 1,
-        function() return self:GetAuraPrioritySlotDB(key).size or 30 end,
-        function(v) self:GetAuraPrioritySlotDB(key).size = v end)
-
-    if key == "bottom" then
-        self:CreateSlider(p, "Max Icons", nil, x, y - 74, 1, 12, 1,
-            function() return self:GetAuraPrioritySlotDB(key).maxIcons or 6 end,
-            function(v) self:GetAuraPrioritySlotDB(key).maxIcons = v end)
-        self:CreateSlider(p, "Spacing", nil, x + 300, y - 74, 0, 12, 1,
-            function() return self:GetAuraPrioritySlotDB(key).spacing or 2 end,
-            function(v) self:GetAuraPrioritySlotDB(key).spacing = v end)
-        self:CreateSlider(p, "X Offset", nil, x, y - 156, -120, 120, 1,
-            function() return self:GetAuraPrioritySlotDB(key).xOffset or 0 end,
-            function(v) self:GetAuraPrioritySlotDB(key).xOffset = v end)
-        self:CreateSlider(p, "Y Offset", nil, x + 300, y - 156, -80, 120, 1,
-            function() return self:GetAuraPrioritySlotDB(key).yOffset or 24 end,
-            function(v) self:GetAuraPrioritySlotDB(key).yOffset = v end)
-        self:CreateDropdown(p, "Text Anchor", nil, x, y - 238, 150, AURA_TEXT_ANCHORS,
-            function() return self:GetAuraPrioritySlotDB(key).textAnchor or "CENTER" end,
-            function(v) self:GetAuraPrioritySlotDB(key).textAnchor = v end)
-        self:CreateSlider(p, "Text X", nil, x + 300, y - 238, -40, 40, 1,
-            function() return self:GetAuraPrioritySlotDB(key).textX or 0 end,
-            function(v) self:GetAuraPrioritySlotDB(key).textX = v end)
-        self:CreateSlider(p, "Text Y", nil, x, y - 320, -40, 40, 1,
-            function() return self:GetAuraPrioritySlotDB(key).textY or 0 end,
-            function(v) self:GetAuraPrioritySlotDB(key).textY = v end)
-        self:CreateSlider(p, "Duration Size", nil, x + 300, y - 320, 6, 24, 1,
-            function() return self:GetAuraPrioritySlotDB(key).durationSize or 10 end,
-            function(v) self:GetAuraPrioritySlotDB(key).durationSize = v end)
-        self:CreateSlider(p, "Stack Size", nil, x, y - 402, 6, 24, 1,
-            function() return self:GetAuraPrioritySlotDB(key).stackSize or 9 end,
-            function(v) self:GetAuraPrioritySlotDB(key).stackSize = v end)
-        return y - 510
-    elseif key == "right" then
-        self:CreateSlider(p, "Max Icons", nil, x, y - 74, 1, 4, 1,
-            function() return self:GetAuraPrioritySlotDB(key).maxIcons or 4 end,
-            function(v) self:GetAuraPrioritySlotDB(key).maxIcons = v end)
-        self:CreateSlider(p, "Spacing", nil, x + 300, y - 74, 0, 12, 1,
-            function() return self:GetAuraPrioritySlotDB(key).spacing or 2 end,
-            function(v) self:GetAuraPrioritySlotDB(key).spacing = v end)
-        self:CreateSlider(p, "X Offset", nil, x, y - 156, -120, 120, 1,
-            function() return self:GetAuraPrioritySlotDB(key).xOffset or 25 end,
-            function(v) self:GetAuraPrioritySlotDB(key).xOffset = v end)
-        self:CreateSlider(p, "Y Offset", nil, x + 300, y - 156, -80, 120, 1,
-            function() return self:GetAuraPrioritySlotDB(key).yOffset or 0 end,
-            function(v) self:GetAuraPrioritySlotDB(key).yOffset = v end)
-        self:CreateDropdown(p, "Text Anchor", nil, x, y - 238, 150, AURA_TEXT_ANCHORS,
-            function() return self:GetAuraPrioritySlotDB(key).textAnchor or "CENTER" end,
-            function(v) self:GetAuraPrioritySlotDB(key).textAnchor = v end)
-        self:CreateSlider(p, "Text X", nil, x + 300, y - 238, -40, 40, 1,
-            function() return self:GetAuraPrioritySlotDB(key).textX or 0 end,
-            function(v) self:GetAuraPrioritySlotDB(key).textX = v end)
-        self:CreateSlider(p, "Text Y", nil, x, y - 320, -40, 40, 1,
-            function() return self:GetAuraPrioritySlotDB(key).textY or 0 end,
-            function(v) self:GetAuraPrioritySlotDB(key).textY = v end)
-        self:CreateSlider(p, "Duration Size", nil, x + 300, y - 320, 6, 24, 1,
-            function() return self:GetAuraPrioritySlotDB(key).durationSize or 10 end,
-            function(v) self:GetAuraPrioritySlotDB(key).durationSize = v end)
-        self:CreateSlider(p, "Stack Size", nil, x, y - 402, 1, 24, 1,
-            function() return self:GetAuraPrioritySlotDB(key).stackSize or 1 end,
-            function(v) self:GetAuraPrioritySlotDB(key).stackSize = v end)
-        return y - 510
-    else
-        self:CreateSlider(p, "X Offset", nil, x, y - 74, -120, 120, 1,
-            function() return self:GetAuraPrioritySlotDB(key).xOffset or 0 end,
-            function(v) self:GetAuraPrioritySlotDB(key).xOffset = v end)
-        self:CreateSlider(p, "Y Offset", nil, x + 300, y - 74, -80, 120, 1,
-            function() return self:GetAuraPrioritySlotDB(key).yOffset or 0 end,
-            function(v) self:GetAuraPrioritySlotDB(key).yOffset = v end)
-        self:CreateDropdown(p, "Text Anchor", nil, x, y - 156, 150, AURA_TEXT_ANCHORS,
-            function() return self:GetAuraPrioritySlotDB(key).textAnchor or "CENTER" end,
-            function(v) self:GetAuraPrioritySlotDB(key).textAnchor = v end)
-        self:CreateSlider(p, "Text X", nil, x + 300, y - 156, -40, 40, 1,
-            function() return self:GetAuraPrioritySlotDB(key).textX or 0 end,
-            function(v) self:GetAuraPrioritySlotDB(key).textX = v end)
-        self:CreateSlider(p, "Text Y", nil, x, y - 238, -40, 40, 1,
-            function() return self:GetAuraPrioritySlotDB(key).textY or 0 end,
-            function(v) self:GetAuraPrioritySlotDB(key).textY = v end)
-        self:CreateSlider(p, "Duration Size", nil, x + 300, y - 238, 6, 24, 1,
-            function() return self:GetAuraPrioritySlotDB(key).durationSize or 10 end,
-            function(v) self:GetAuraPrioritySlotDB(key).durationSize = v end)
-        self:CreateSlider(p, "Stack Size", nil, x, y - 320, 6, 24, 1,
-            function() return self:GetAuraPrioritySlotDB(key).stackSize or 10 end,
-            function(v) self:GetAuraPrioritySlotDB(key).stackSize = v end)
-        return y - 430
-    end
+function Config:CreateAuraSwipeDirection(p, db, x, y)
+    self:CreateDropdown(p, "Swipe Direction", nil, x, y, 150,
+        {{label="Normal swipe", value="NORMAL"}, {label="Reverse Swipe", value="REVERSE"}},
+        function() return db.swipeDirection == "REVERSE" and "REVERSE" or "NORMAL" end,
+        function(v) db.swipeDirection = v end)
 end
 
-function Config:BuildAurasReadmeTab()
-    local p = self.scrollChild
-
-    local function ReadmeLegendLine(y, label, text, r, g, b)
-        local l = Font(p, label, "GameFontHighlightSmall", 10)
-        l:SetPoint("TOPLEFT", p, "TOPLEFT", 24, y)
-        l:SetTextColor(r, g, b, 1)
-
-        local eq = Font(p, " = ", "GameFontHighlightSmall", 10, "muted")
-        eq:SetPoint("LEFT", l, "RIGHT", 0, 0)
-
-        local d = Font(p, text, "GameFontHighlightSmall", 10, "muted")
-        d:SetPoint("LEFT", eq, "RIGHT", 0, 0)
-        d:SetWidth(245)
-        d:SetJustifyH("LEFT")
-        return l, eq, d
-    end
-
-    self:CreateDescription(p, "Enemy Buffs&Debuffs uses a priority PvP layout.", 24, -46, 285)
-
-    ReadmeLegendLine(-96, "Center", "crowd control", 1.00, 0.08, 0.05)
-    ReadmeLegendLine(-120, "Left", "interrupts and silences", 0.10, 0.18, 0.95)
-    ReadmeLegendLine(-144, "Right", "important buffs, defensives, immunities, disarms", 0.10, 0.95, 0.25)
-    ReadmeLegendLine(-168, "Bottom", "player-applied auras only", 1.00, 0.90, 0.00)
-
-    local preview = p:CreateTexture(nil, "ARTWORK")
-    preview:SetTexture([[Interface\AddOns\FruitPlates\Media\Textures\AuraReadmeLayout.tga]])
-    preview:SetTexCoord(0, 423/512, 0, 280/512)
-    preview:SetPoint("TOPLEFT", p, "TOPLEFT", 330, -52)
-    preview:SetWidth(240)
-    preview:SetHeight(159)
-
-    self:CreateDescription(p, "Use the Layout tab to move/resize or completely disable each section.", 24, -222, 560)
-    self:CreateDescription(p, "NPC auras are hard-target only and use the same physical target proof as NPC castbars, so same-name mobs do not inherit target auras.", 24, -272, 560)
-    self:CreateDescription(p, "For now, aura priorities are edited manually in:", 24, -322, 560)
-    self:CreateDescription(p, "Modules/Nameplates/AuraPriorityData.lua", 24, -346, 560)
-    self:CreateDescription(p, "Aura editing will be moved into the GUI in a future build.", 24, -396, 560)
-    self:CreateDescription(p, "Use Test Mode in the General tab to preview this layout.", 24, -446, 560)
-    p:SetHeight(560)
-end
 
 function Config:BuildAurasGeneralTab()
     local p = self.scrollChild
@@ -2524,563 +2445,51 @@ function Config:BuildAurasGeneralTab()
         function() return self:GetAuraUnitDB("npcTarget").enable ~= false end,
         function(v) self:GetAuraUnitDB("npcTarget").enable = v end)
 
-    local y = -156
-    local settingsOpen = self:CreateAurasCollapsibleSection(p, "Settings", "general.settings", y)
-    y = y - 70
-    if settingsOpen then
-        self:CreateCheck(p, "Hide Permanent Auras", nil, 22, y - 8,
-            function() return db.hidePermanent ~= false end,
-            function(v) db.hidePermanent = v end)
-        self:CreateCheck(p, "Show Duration", nil, 205, y - 8,
-            function() return db.showDuration ~= false end,
-            function(v) db.showDuration = v end)
-        self:CreateCheck(p, "Show Stacks", nil, 390, y - 8,
-            function() return db.showStacks ~= false end,
-            function(v) db.showStacks = v end)
-        self:CreateCheck(p, "Show Icon Swipe", nil, 22, y - 90,
-            function() return db.showSwipe ~= false end,
-            function(v) db.showSwipe = v end)
-        self:CreateSlider(p, "Swipe Alpha", nil, 205, y - 90, 0.05, 1.00, 0.05,
-            function() return db.swipeAlpha or 0.55 end,
-            function(v) db.swipeAlpha = v end)
-        self:CreateCheck(p, "Use Glow Effects", nil, 22, y - 172,
-            function() return self:GetAuraPriorityDB().useGlow ~= false end,
-            function(v) self:GetAuraPriorityDB().useGlow = v end)
-        self:CreateSlider(p, "Glow Size", nil, 205, y - 172, 0.50, 2.00, 0.05,
-            function() return self:GetAuraPriorityDB().glowScale or 1.00 end,
-            function(v) self:GetAuraPriorityDB().glowScale = v end)
-        self:CreateSlider(p, "Glow Intensity", nil, 205, y - 254, 0.20, 1.00, 0.05,
-            function() return self:GetAuraPriorityDB().glowThickness or 0.60 end,
-            function(v) self:GetAuraPriorityDB().glowThickness = v end)
-        y = y - 360
-    end
-
-    local testOpen = self:CreateAurasCollapsibleSection(p, "Test Mode", "general.test", y)
-    y = y - 70
-    if testOpen then
-        self:CreateButton(p, "Start Test", 22, y - 8, 150, 24, function()
-            local NP = FP.GetModule and FP:GetModule("NamePlates")
-            if NP and NP.StartAuraTest then
-                NP:StartAuraTest()
-            end
-        end)
-        self:CreateButton(p, "Stop Test", 205, y - 8, 150, 24, function()
-            local NP = FP.GetModule and FP:GetModule("NamePlates")
-            if NP and NP.StopAuraTest then
-                NP:StopAuraTest()
-            end
-        end)
-        y = y - 120
-    end
-
-    p:SetHeight(math.max(340, math.abs(y) + 120))
-end
-
-function Config:BuildAurasPriorityLayoutTab()
-    local p = self.scrollChild
-    local y = -46
-
-    local sections = {
-        {title = "Center Icon", key = "center"},
-        {title = "Left Interrupt/Silence Icon", key = "left"},
-        {title = "Right Icon", key = "right"},
-        {title = "Bottom Row", key = "bottom"},
-    }
-
-    for i = 1, #sections do
-        local info = sections[i]
-        local open = self:CreateAurasCollapsibleSection(p, info.title, "layout." .. info.key, y)
-        y = y - 70
-        if open then
-            y = self:BuildPrioritySlotControls(p, info.key, 22, y - 8)
-        end
-    end
-
-    p:SetHeight(math.max(360, math.abs(y) + 120))
-end
-
-function Config:AddAuraBlacklistValue(value)
-    value = value and tostring(value) or ""
-    value = string.gsub(value, "^%s+", "")
-    value = string.gsub(value, "%s+$", "")
-    if value == "" then return end
-
-    local db = self:EnsureAurasDB()
-    db.blacklist = db.blacklist or {}
-    db.blacklist.spells = db.blacklist.spells or {}
-    db.blacklist.names = db.blacklist.names or {}
-
-    local id = tonumber(value)
-    if id then
-        db.blacklist.spells[id] = true
-        local name = GetSpellInfo and GetSpellInfo(id)
-        if name then db.blacklist.names[string.lower(name)] = true end
-    else
-        db.blacklist.names[string.lower(value)] = value
-    end
-
-    self:RefreshPlates()
-    self:BuildAuras()
-end
-
-function Config:RemoveAuraBlacklistValue(value)
-    value = value and tostring(value) or ""
-    value = string.gsub(value, "^%s+", "")
-    value = string.gsub(value, "%s+$", "")
-    if value == "" then return end
-
-    local db = self:EnsureAurasDB()
-    local blacklist = db.blacklist or {}
-    blacklist.spells = blacklist.spells or {}
-    blacklist.names = blacklist.names or {}
-
-    local id = tonumber(value)
-    if id then
-        blacklist.spells[id] = nil
-        local name = GetSpellInfo and GetSpellInfo(id)
-        if name then blacklist.names[string.lower(name)] = nil end
-    else
-        blacklist.names[string.lower(value)] = nil
-    end
-
-    self:RefreshPlates()
-    self:BuildAuras()
-end
-
-function Config:ClearAuraBlacklist()
-    local db = self:EnsureAurasDB()
-    db.blacklist = {spells = {}, names = {}}
-    self:RefreshPlates()
-    self:BuildAuras()
-end
-
-
-function Config:BuildAurasSpellListTab()
-    local p = self.scrollChild
-    local db = self:EnsureAurasDB()
-    local y = -46
-
-    local blacklistOpen = self:CreateAurasCollapsibleSection(p, "Blacklist", "spells.blacklist", y, "Blacklisted auras never show in any of the aura positions.")
-    y = y - 88
-    if blacklistOpen then
-        local input = self:CreateEditBox(p, "Spell ID or exact aura name", 24, y, 220)
-        self:CreateButton(p, "Add", 270, y, 78, 22, function()
-            self:AddAuraBlacklistValue(input:GetText())
-        end)
-        self:CreateButton(p, "Remove", 358, y, 90, 22, function()
-            self:RemoveAuraBlacklistValue(input:GetText())
-        end)
-        self:CreateButton(p, "Clear", 458, y, 78, 22, function()
-            self:ClearAuraBlacklist()
-        end)
-
-        y = y - 50
-        local blacklist = db.blacklist or {}
-        local shown = 0
-
-        self:CreateDescription(p, "Current blacklist:", 24, y, 540)
-        y = y - 24
-
-        if blacklist.spells then
-            local ids = {}
-            for id in pairs(blacklist.spells) do
-                if type(id) == "number" then ids[#ids + 1] = id end
-            end
-            table.sort(ids)
-            for i = 1, #ids do
-                local id = ids[i]
-                local name = GetSpellInfo and GetSpellInfo(id) or "Unknown"
-                self:CreateDescription(p, "  " .. tostring(id) .. "  " .. tostring(name), 24, y, 540)
-                y = y - 20
-                shown = shown + 1
-            end
-        end
-
-        if blacklist.names then
-            local names = {}
-            for key, value in pairs(blacklist.names) do
-                names[#names + 1] = tostring(value == true and key or value)
-            end
-            table.sort(names)
-            for i = 1, #names do
-                self:CreateDescription(p, "  " .. names[i], 24, y, 540)
-                y = y - 20
-                shown = shown + 1
-            end
-        end
-
-        if shown == 0 then
-            self:CreateDescription(p, "  empty", 24, y, 540)
-            y = y - 20
-        end
-        y = y - 36
-    end
-
-    local listOpen = self:CreateAurasCollapsibleSection(p, "Spell List", "spells.list", y, "Read-only priority aura table from AuraPriorityData.lua.")
-    y = y - 88
-    if listOpen then
-        local data = FP.PriorityAuraData or {}
-        local spells = data.spells or {}
-
-        local groupOrder = {
-            {label = "Center Icon", types = {"cc", "snare", "roots"}},
-            {label = "Left Interrupt / Silence Icon", types = {"lockout", "silence", "interrupts"}},
-            {label = "Right Icon", types = {"immunities", "buffs_defensive", "buffs_offensive", "buffs_other", "disarm"}},
-            {label = "Bottom Row", types = {"other"}},
-        }
-
-        local typeLabel = {
-            lockout = "Real Lockouts",
-            cc = "CC",
-            silence = "Blanket Silences",
-            interrupts = "Interrupt Auras",
-            snare = "Snare",
-            roots = "Roots",
-            immunities = "Immunities",
-            buffs_defensive = "Defensive Buffs",
-            buffs_offensive = "Offensive Buffs",
-            buffs_other = "Other Buffs",
-            disarm = "Disarm",
-            other = "Other / Player Applied",
-        }
-
-        local byType = {}
-        for spellID, info in pairs(spells) do
-            if type(spellID) == "number" and info and info.type then
-                byType[info.type] = byType[info.type] or {}
-                byType[info.type][#byType[info.type] + 1] = {
-                    id = spellID,
-                    info = info,
-                    name = GetSpellInfo and GetSpellInfo(spellID) or nil,
-                }
-            end
-        end
-
-        for _, list in pairs(byType) do
-            table.sort(list, function(a, b)
-                local ap = a.info.priority or 100
-                local bp = b.info.priority or 100
-                if ap ~= bp then return ap < bp end
-                return a.id < b.id
-            end)
-        end
-
-        for gi = 1, #groupOrder do
-            local group = groupOrder[gi]
-            self:CreateDescription(p, group.label, 24, y, 540)
-            y = y - 28
-
-            for ti = 1, #group.types do
-                local auraType = group.types[ti]
-                local list = byType[auraType] or {}
-                self:CreateDescription(p, "  " .. (typeLabel[auraType] or auraType) .. ":", 24, y, 540)
-                y = y - 22
-
-                if #list == 0 then
-                    self:CreateDescription(p, "    no entries", 24, y, 540)
-                    y = y - 20
-                else
-                    for i = 1, #list do
-                        local entry = list[i]
-                        local info = entry.info
-                        local line = "    " .. tostring(entry.id) .. "  " .. tostring(entry.name or "Unknown")
-                            .. "  p" .. tostring(info.priority or 100)
-                        if info.highlight then line = line .. "  h" .. tostring(info.highlight) end
-                        if info.onlyMine then line = line .. "  mine" end
-                        self:CreateDescription(p, line, 24, y, 540)
-                        y = y - 20
-                    end
-                end
-                y = y - 8
-            end
-
-            y = y - 14
-        end
-    end
-
-    p:SetHeight(math.max(420, math.abs(y) + 80))
+    self:CreateCheck(p, "Hide Permanent Auras", nil, 22, -156,
+        function() return db.hidePermanent ~= false end,
+        function(v) db.hidePermanent = v end)
+    self:CreateSlider(p, "Swipe Alpha", nil, 205, -156, 0.05, 1.00, 0.05,
+        function() return db.swipeAlpha or 0.55 end,
+        function(v) db.swipeAlpha = v end)
+    self:CreateAuraSwipeDirection(p,db,22,-230)
+    p:SetHeight(310)
 end
 
 function Config:BuildAuras()
     self:ClearPage()
-    self:SetPageTitle("Enemy Buffs&Debuffs", "PvP priority aura display for trusted enemy unit frames.")
-
-    self.auraTab = self.auraTab or "readme"
-    if self.auraTab == "enemy" or self.auraTab == "friendly" or self.auraTab == "npcpets" then
-        self.auraTab = "general"
-    end
-
-    local selected = self.auraTab
-    local p = self.scrollChild
-    self:CreateTabs(p, AURA_TABS, selected, function(tab)
-        self.auraTab = tab
-        self:BuildAuras()
-    end)
-
-    if selected == "readme" then
-        self:BuildAurasReadmeTab()
-    elseif selected == "priority" then
-        self:BuildAurasPriorityLayoutTab()
-    elseif selected == "spells" then
-        self:BuildAurasSpellListTab()
-    else
-        self:BuildAurasGeneralTab()
-    end
+    self:SetPageTitle("Enemy Buffs&Debuffs", "Click an aura group in Current Layout to customize it.")
+    self:BuildAurasGeneralTab()
+    local p=self.scrollChild
+    local b=PageFrame(p,"auraManagerAction","Button")
+    FP.AuraManager:StyleButton(b)
+    b:SetWidth(160); b:SetHeight(24); b:SetPoint("TOPLEFT",p,"TOPLEFT",22,-8)
+    b:SetText("Manage Blacklist"); b:SetScript("OnClick",function() FP.AuraManager:Open("blacklist") end)
+    table.insert(p.controls,b)
 end
 
-function Config:BuildFriendlyAurasReadmeTab()
-    local p = self.scrollChild
-    self:CreateDescription(p, "Friendly Buffs&Debuffs are whitelist-based.", 24, -46, 560)
-    self:CreateDescription(p, "By default, nothing is shown on friendly plates.", 24, -96, 560)
-    self:CreateDescription(p, "Add spell IDs or exact aura names to the Whitelist to choose what appears.", 24, -146, 560)
-    self:CreateDescription(p, "This keeps friendly plates clean and avoids unnecessary aura spam.", 24, -170, 560)
-    self:CreateDescription(p, "Use Layout to position and resize the friendly aura row.", 24, -224, 560)
-    self:CreateDescription(p, "Use Test Mode in the General tab to preview the friendly row.", 24, -274, 560)
-    p:SetHeight(470)
-end
-
-function Config:BuildFriendlyAurasGeneralTab()
-    local p = self.scrollChild
-    local db = self:EnsureFriendlyAurasDB()
-
+function Config:BuildFriendlyAuras()
+    self:ClearPage()
+    self:SetPageTitle("Friendly Buffs&Debuffs", "Click the aura row in Current Layout to customize it.")
+    local p, db = self.scrollChild, self:EnsureFriendlyAurasDB()
     self:CreateCheck(p, "Enable Friendly Buffs&Debuffs", nil, 22, -46,
-        function() return db.enable ~= false end,
-        function(v) db.enable = v end)
+        function() return db.enable ~= false end, function(v) db.enable = v end)
     self:CreateCheck(p, "Friendly Players", nil, 300, -46,
         function() return self:GetFriendlyAuraUnitDB("friendlyPlayer").enable ~= false end,
         function(v) self:GetFriendlyAuraUnitDB("friendlyPlayer").enable = v end)
     self:CreateCheck(p, "Friendly Pets", nil, 475, -46,
         function() return self:GetFriendlyAuraUnitDB("friendlyPet").enable ~= false end,
         function(v) self:GetFriendlyAuraUnitDB("friendlyPet").enable = v end)
-
-    local y = -118
-    local settingsOpen = self:CreateFriendlyAurasCollapsibleSection(p, "Settings", "general.settings", y)
-    y = y - 70
-    if settingsOpen then
-        self:CreateCheck(p, "Hide Permanent Auras", nil, 22, y - 8,
-            function() return db.hidePermanent ~= false end,
-            function(v) db.hidePermanent = v end)
-        self:CreateCheck(p, "Show Duration", nil, 205, y - 8,
-            function() return db.showDuration ~= false end,
-            function(v) db.showDuration = v end)
-        self:CreateCheck(p, "Show Stacks", nil, 390, y - 8,
-            function() return db.showStacks ~= false end,
-            function(v) db.showStacks = v end)
-        self:CreateCheck(p, "Show Icon Swipe", nil, 22, y - 90,
-            function() return db.showSwipe ~= false end,
-            function(v) db.showSwipe = v end)
-        self:CreateSlider(p, "Swipe Alpha", nil, 205, y - 90, 0.05, 1.00, 0.05,
-            function() return db.swipeAlpha or 0.55 end,
-            function(v) db.swipeAlpha = v end)
-        y = y - 200
-    end
-
-    local testOpen = self:CreateFriendlyAurasCollapsibleSection(p, "Test Mode", "general.test", y)
-    y = y - 70
-    if testOpen then
-        self:CreateButton(p, "Start Test", 22, y - 8, 150, 24, function()
-            local NP = FP.GetModule and FP:GetModule("NamePlates")
-            if NP and NP.StartFriendlyAuraTest then
-                NP:StartFriendlyAuraTest()
-            end
-        end)
-        self:CreateButton(p, "Stop Test", 205, y - 8, 150, 24, function()
-            local NP = FP.GetModule and FP:GetModule("NamePlates")
-            if NP and NP.StopFriendlyAuraTest then
-                NP:StopFriendlyAuraTest()
-            end
-        end)
-        y = y - 120
-    end
-
-    p:SetHeight(math.max(330, math.abs(y) + 120))
-end
-
-function Config:BuildFriendlyAurasLayoutTab()
-    local p = self.scrollChild
-    local db = self:EnsureFriendlyAurasDB()
-    local row = db.row
-
-    local y = -46
-    local rowOpen = self:CreateFriendlyAurasCollapsibleSection(p, "Friendly Row", "layout.row", y)
-    y = y - 70
-    if rowOpen then
-        self:CreateCheck(p, "Enable Row", nil, 22, y - 8,
-            function() return row.enable ~= false end,
-            function(v) row.enable = v end)
-        self:CreateSlider(p, "Icon Size", nil, 300, y - 8, 10, 72, 1,
-            function() return row.size or 30 end,
-            function(v) row.size = v end)
-        self:CreateSlider(p, "Max Icons", nil, 22, y - 90, 1, 12, 1,
-            function() return row.maxIcons or 6 end,
-            function(v) row.maxIcons = v end)
-        self:CreateSlider(p, "Spacing", nil, 300, y - 90, 0, 12, 1,
-            function() return row.spacing or 2 end,
-            function(v) row.spacing = v end)
-        self:CreateSlider(p, "X Offset", nil, 22, y - 172, -120, 120, 1,
-            function() return row.xOffset or 0 end,
-            function(v) row.xOffset = v end)
-        self:CreateSlider(p, "Y Offset", nil, 300, y - 172, -80, 120, 1,
-            function() return row.yOffset or 18 end,
-            function(v) row.yOffset = v end)
-        self:CreateDropdown(p, "Text Anchor", nil, 24, y - 264, 150, AURA_TEXT_ANCHORS,
-            function() return row.textAnchor or "CENTER" end,
-            function(v) row.textAnchor = v end)
-        self:CreateSlider(p, "Text X", nil, 300, y - 264, -40, 40, 1,
-            function() return row.textX or 0 end,
-            function(v) row.textX = v end)
-        self:CreateSlider(p, "Text Y", nil, 22, y - 346, -40, 40, 1,
-            function() return row.textY or 0 end,
-            function(v) row.textY = v end)
-        self:CreateSlider(p, "Duration Size", nil, 300, y - 346, 6, 24, 1,
-            function() return row.durationSize or 10 end,
-            function(v) row.durationSize = v end)
-        self:CreateSlider(p, "Stack Size", nil, 22, y - 428, 6, 24, 1,
-            function() return row.stackSize or 10 end,
-            function(v) row.stackSize = v end)
-        y = y - 530
-    end
-
-    p:SetHeight(math.max(330, math.abs(y) + 120))
-end
-
-function Config:AddFriendlyAuraWhitelistValue(value)
-    value = value and tostring(value) or ""
-    value = string.gsub(value, "^%s+", "")
-    value = string.gsub(value, "%s+$", "")
-    if value == "" then return end
-
-    local db = self:EnsureFriendlyAurasDB()
-    db.whitelist.spells = db.whitelist.spells or {}
-    db.whitelist.names = db.whitelist.names or {}
-
-    local id = tonumber(value)
-    if id then
-        db.whitelist.spells[id] = true
-        local name = GetSpellInfo and GetSpellInfo(id)
-        if name then db.whitelist.names[string.lower(name)] = true end
-    else
-        db.whitelist.names[string.lower(value)] = true
-    end
-
-    self:RefreshPlates()
-    self:BuildFriendlyAuras()
-end
-
-function Config:RemoveFriendlyAuraWhitelistValue(value)
-    value = value and tostring(value) or ""
-    value = string.gsub(value, "^%s+", "")
-    value = string.gsub(value, "%s+$", "")
-    if value == "" then return end
-
-    local db = self:EnsureFriendlyAurasDB()
-    local whitelist = db.whitelist or {}
-    whitelist.spells = whitelist.spells or {}
-    whitelist.names = whitelist.names or {}
-
-    local id = tonumber(value)
-    if id then
-        whitelist.spells[id] = nil
-        local name = GetSpellInfo and GetSpellInfo(id)
-        if name then whitelist.names[string.lower(name)] = nil end
-    else
-        whitelist.names[string.lower(value)] = nil
-    end
-
-    self:RefreshPlates()
-    self:BuildFriendlyAuras()
-end
-
-function Config:ClearFriendlyAuraWhitelist()
-    local db = self:EnsureFriendlyAurasDB()
-    db.whitelist = {spells = {}, names = {}}
-    self:RefreshPlates()
-    self:BuildFriendlyAuras()
-end
-
-function Config:BuildFriendlyAurasWhitelistTab()
-    local p = self.scrollChild
-    local db = self:EnsureFriendlyAurasDB()
-    local y = -46
-    local open = self:CreateFriendlyAurasCollapsibleSection(p, "Whitelist", "whitelist.main", y, "Only whitelisted friendly auras can show.")
-    y = y - 88
-    if open then
-        local input = self:CreateEditBox(p, "Spell ID or exact aura name", 24, y, 220)
-        self:CreateButton(p, "Add", 270, y, 78, 22, function()
-            self:AddFriendlyAuraWhitelistValue(input:GetText())
-        end)
-        self:CreateButton(p, "Remove", 358, y, 90, 22, function()
-            self:RemoveFriendlyAuraWhitelistValue(input:GetText())
-        end)
-        self:CreateButton(p, "Clear", 458, y, 78, 22, function()
-            self:ClearFriendlyAuraWhitelist()
-        end)
-
-        y = y - 50
-        local whitelist = db.whitelist or {}
-        local shown = 0
-
-        self:CreateDescription(p, "Current whitelist:", 24, y, 540)
-        y = y - 24
-
-        if whitelist.spells then
-            local ids = {}
-            for id in pairs(whitelist.spells) do
-                if type(id) == "number" then ids[#ids + 1] = id end
-            end
-            table.sort(ids)
-            for i = 1, #ids do
-                local id = ids[i]
-                local name = GetSpellInfo and GetSpellInfo(id) or "Unknown"
-                self:CreateDescription(p, "  " .. tostring(id) .. "  " .. tostring(name), 24, y, 540)
-                y = y - 20
-                shown = shown + 1
-            end
-        end
-
-        if whitelist.names then
-            local names = {}
-            for key in pairs(whitelist.names) do
-                names[#names + 1] = tostring(key)
-            end
-            table.sort(names)
-            for i = 1, #names do
-                self:CreateDescription(p, "  " .. names[i], 24, y, 540)
-                y = y - 20
-                shown = shown + 1
-            end
-        end
-
-        if shown == 0 then
-            self:CreateDescription(p, "  empty", 24, y, 540)
-            y = y - 20
-        end
-    end
-
-    p:SetHeight(math.max(420, math.abs(y) + 80))
-end
-
-function Config:BuildFriendlyAuras()
-    self:ClearPage()
-    self:SetPageTitle("Friendly Buffs&Debuffs", "Whitelist aura row for trusted friendly unit frames.")
-
-    self.friendlyAuraTab = self.friendlyAuraTab or "readme"
-    local selected = self.friendlyAuraTab
-    local p = self.scrollChild
-    self:CreateTabs(p, FRIENDLY_AURA_TABS, selected, function(tab)
-        self.friendlyAuraTab = tab
-        self:BuildFriendlyAuras()
-    end)
-
-    if selected == "readme" then
-        self:BuildFriendlyAurasReadmeTab()
-    elseif selected == "general" then
-        self:BuildFriendlyAurasGeneralTab()
-    elseif selected == "layout" then
-        self:BuildFriendlyAurasLayoutTab()
-    else
-        self:BuildFriendlyAurasWhitelistTab()
-    end
+    self:CreateCheck(p, "Hide Permanent Auras", nil, 22, -118,
+        function() return db.hidePermanent ~= false end, function(v) db.hidePermanent = v end)
+    self:CreateSlider(p, "Swipe Alpha", nil, 205, -118, 0.05, 1, 0.05,
+        function() return db.swipeAlpha or 0.55 end, function(v) db.swipeAlpha = v end)
+    self:CreateAuraSwipeDirection(p,db,22,-192)
+    local b=PageFrame(p,"auraManagerAction","Button")
+    FP.AuraManager:StyleButton(b)
+    b:SetWidth(160); b:SetHeight(24); b:SetPoint("TOPLEFT",p,"TOPLEFT",22,-8)
+    b:SetText("Manage Blacklist"); b:SetScript("OnClick",function() FP.AuraManager:Open("friendlyBlacklist") end)
+    table.insert(p.controls,b)
+    p:SetHeight(280)
 end
 
 
@@ -3095,6 +2504,9 @@ function Config:EnsureTotemsDB()
     db.nameplate.text.color = db.nameplate.text.color or {r = 1, g = 1, b = 1}
     db.nameplate.outline = db.nameplate.outline or {}
     db.nameplate.outline.color = db.nameplate.outline.color or {r = 0, g = 0, b = 0}
+    db.nameplate.highlight = db.nameplate.highlight or {}
+    if db.nameplate.highlight.enable == nil then db.nameplate.highlight.enable = false end
+    self:EnsureHighlightDB(db.nameplate).mode = "HEALTHBAR"
     db.outline = db.outline or {}
     db.outline.enemyColor = db.outline.enemyColor or {r = 0.90, g = 0.10, b = 0.10}
     db.outline.friendlyColor = db.outline.friendlyColor or {r = 0.10, g = 0.80, b = 0.20}
@@ -3130,10 +2542,10 @@ function Config:BuildTotemsIconsTab()
         self:CreateSlider(p, "Icon Alpha", nil, 300, y - 10, 0.05, 1.0, 0.05,
             function() return db.alpha or 0.85 end,
             function(v) db.alpha = v end)
-        self:CreateSlider(p, "Icon X", nil, 24, y - 92, -100, 100, 1,
+        self:CreateSlider(p, "Icon X", nil, 24, y - 92, -100, 100, 0.1,
             function() return db.xOffset or 0 end,
             function(v) db.xOffset = v end)
-        self:CreateSlider(p, "Icon Y", nil, 300, y - 92, -100, 100, 1,
+        self:CreateSlider(p, "Icon Y", nil, 300, y - 92, -100, 100, 0.1,
             function() return db.yOffset or 18 end,
             function(v) db.yOffset = v end)
         y = y - 200
@@ -3168,7 +2580,31 @@ function Config:BuildTotemsIconsTab()
         y = y - 250
     end
 
+    local effectsOpen = self:CreateTotemCollapsibleSection(p, "Tick Effects (Arena Only)", "icons.tickEffects", y)
+    y = y - 70
+    if effectsOpen then
+        self:CreateCheck(p, "Enable Tick Swipe", nil, 22, y - 8,
+            function() return db.tickSwipe == true end,
+            function(v) db.tickSwipe = v end)
+        self:CreateCheck(p, "Enable Pulse Animation", nil, 300, y - 8,
+            function() return db.tickPulse == true end,
+            function(v) db.tickPulse = v end)
+        self:CreateCheck(p, "Enable Tick Countdown", nil, 22, y - 42,
+            function() return db.tickCountdown == true end,
+            function(v) db.tickCountdown = v end)
+        self:CreateSlider(p, "Swipe Alpha", nil, 24, y - 108, 0.10, 1.0, 0.05,
+            function() return db.tickSwipeAlpha or 0.75 end,
+            function(v) db.tickSwipeAlpha = v end)
+        self:CreateDescription(p, "Arena only. Swipe, pulse and countdown predict the next tick of supported totems in Icon mode, not their lifetime. Ambiguous totems have no timer.", 24, y - 175, 490, 10)
+        y = y - 230
+    end
+
     p:SetHeight(math.max(330, math.abs(y) + 120))
+end
+
+local TOTEM_STATUSBAR_TEXTURES = {{label = "Inherit Global Texture", value = "INHERIT"}}
+for i = 1, #FP.StatusbarTextureOptions do
+    TOTEM_STATUSBAR_TEXTURES[#TOTEM_STATUSBAR_TEXTURES + 1] = FP.StatusbarTextureOptions[i]
 end
 
 function Config:BuildTotemsNameplatesTab()
@@ -3179,19 +2615,25 @@ function Config:BuildTotemsNameplatesTab()
     local settingsOpen = self:CreateTotemCollapsibleSection(p, "Settings", "nameplates.settings", y)
     y = y - 70
     if settingsOpen then
-        self:CreateSlider(p, "Width", nil, 24, y - 10, 20, 180, 1,
+        self:CreateDropdown(p, "Nameplate Style", nil, 24, y - 10, 190, NAMEPLATE_STYLES,
+            function() return FP:GetBarStyle(db.nameplate.style) end,
+            function(v) db.nameplate.style = v end)
+        self:CreateDropdown(p, "Statusbar Texture", nil, 300, y - 10, 190, TOTEM_STATUSBAR_TEXTURES,
+            function() return db.nameplate.statusbar or "INHERIT" end,
+            function(v) db.nameplate.statusbar = v end)
+        self:CreateSlider(p, "Width", nil, 24, y - 85, 20, 180, 1,
             function() return db.nameplate.width or 74 end,
             function(v) db.nameplate.width = v end)
-        self:CreateSlider(p, "Height", nil, 300, y - 10, 4, 24, 1,
+        self:CreateSlider(p, "Height", nil, 300, y - 85, 4, 24, 1,
             function() return db.nameplate.height or 7 end,
             function(v) db.nameplate.height = v end)
-        self:CreateSlider(p, "Nameplate X", nil, 24, y - 92, -100, 100, 1,
+        self:CreateSlider(p, "Nameplate X", nil, 24, y - 167, -100, 100, 0.1,
             function() return db.nameplate.xOffset or 0 end,
             function(v) db.nameplate.xOffset = v end)
-        self:CreateSlider(p, "Nameplate Y", nil, 300, y - 92, -100, 100, 1,
+        self:CreateSlider(p, "Nameplate Y", nil, 300, y - 167, -100, 100, 0.1,
             function() return db.nameplate.yOffset or 0 end,
             function(v) db.nameplate.yOffset = v end)
-        y = y - 200
+        y = y - 275
     end
 
     local textOpen = self:CreateTotemCollapsibleSection(p, "Text", "nameplates.text", y)
@@ -3203,10 +2645,10 @@ function Config:BuildTotemsNameplatesTab()
         self:CreateSlider(p, "Name Size", nil, 205, y - 31, 6, 18, 1,
             function() return db.nameplate.text.fontSize or 9 end,
             function(v) db.nameplate.text.fontSize = v end)
-        self:CreateSlider(p, "Name X", nil, 24, y - 112, -100, 100, 1,
+        self:CreateSlider(p, "Name X", nil, 24, y - 112, -100, 100, 0.1,
             function() return db.nameplate.text.xOffset or 0 end,
             function(v) db.nameplate.text.xOffset = v end)
-        self:CreateSlider(p, "Name Y", nil, 300, y - 112, -60, 60, 1,
+        self:CreateSlider(p, "Name Y", nil, 300, y - 112, -60, 60, 0.1,
             function() return db.nameplate.text.yOffset or 9 end,
             function(v) db.nameplate.text.yOffset = v end)
         y = y - 220
@@ -3237,6 +2679,37 @@ function Config:BuildTotemsNameplatesTab()
                 db.nameplate.text.color.b = b
             end)
         y = y - 260
+    end
+
+    local highlightOpen = self:CreateTotemCollapsibleSection(p, "Highlight", "nameplates.highlight", y)
+    y = y - 70
+    if highlightOpen then
+        local hl = db.nameplate.highlight
+        self:CreateCheck(p, "Enable Highlight", nil, 22, y - 8,
+            function() return hl.enable ~= false end,
+            function(v) hl.enable = v end)
+        self:CreateDropdown(p, "Highlight Style", nil, 24, y - 74, 210, HIGHLIGHT_STYLES,
+            function() return hl.style or "CLASSIC" end,
+            function(v) hl.style = v end,
+            function() self:BuildTotems() end)
+        if hl.style == "BLIZZARD" then
+            self:CreateSlider(p, "Non-target Opacity", nil, 24, y - 174, 0.1, 1, 0.05,
+                function() return hl.nonTargetAlpha or 0.45 end,
+                function(v) hl.nonTargetAlpha = v end)
+            self:CreateDescription(p, "Your target stays fully visible. Other totem nameplates fade until you clear your target.", 24, y - 254, 490, 10)
+            y = y - 310
+        else
+            self:CreateSlider(p, "Glow Size", nil, 24, y - 174, 2, 14, 1,
+                function() return hl.padding or 7 end,
+                function(v) hl.padding = v end)
+            self:CreateSlider(p, "Glow Alpha", nil, 300, y - 174, 0.05, 1, 0.05,
+                function() return hl.alpha or 0.85 end,
+                function(v) hl.alpha = v end)
+            self:CreateColorPicker(p, "Target Highlight Color", nil, 24, y - 260,
+                function() return hl.color end,
+                function(r, g, b) hl.color.r, hl.color.g, hl.color.b = r, g, b end)
+            y = y - 415
+        end
     end
 
     p:SetHeight(math.max(330, math.abs(y) + 120))
@@ -3290,7 +2763,7 @@ function Config:BuildProfile()
     self:ClearPage()
     self:SetPageTitle("Profile", "Profile tools for the current FruitPlates SavedVariables profile.")
     local p = self.scrollChild
-    self:CreateDescription(p, "There is no multi-profile support for now. FruitPlates stores SavedVariables per account, not per character. In the near future, I plan to introduce |cff36f0b0EXPORT and IMPORT|r strings for easier transfer of settings between accounts.", 22, -46, 560, 10)
+    self:CreateDescription(p, "Characters on this account share one FruitPlates profile. Resetting it restores the factory settings, including both aura managers.", 22, -46, 560, 10)
     self:CreateButton(p, "Reset Current Profile", 22, -132, 170, 24, function()
         FruitPlatesDB.profile = FP:CopyTable(FP.Defaults, {})
         FP:InitializeDatabase()
@@ -3343,6 +2816,7 @@ function Config:SelectPage(key)
 
     local oldKey = self.selectedKey
     if oldKey ~= key then
+        if FP.AuraManager then FP.AuraManager:Close() end
         self:ResetCollapse()
     end
 
@@ -3371,9 +2845,14 @@ function Config:CreateWindow()
     f:SetFrameStrata("DIALOG")
     f:EnableMouse(true)
     f:SetMovable(true)
+    f:SetClampedToScreen(true)
     f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", function(self) self:StartMoving() end)
-    f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+    f:SetScript("OnDragStart", function(self)
+        if not self._fpSizing then self:StartMoving() end
+    end)
+    f:SetScript("OnDragStop", function(self)
+        if not self._fpSizing then self:StopMovingOrSizing() end
+    end)
     Backdrop(f, 0.03, 0.03, 0.03, 0.97, 1)
 
     local top = CreateFrame("Frame", nil, f)
@@ -3451,12 +2930,14 @@ function Config:CreateWindow()
 
     local scroll = CreateFrame("ScrollFrame", "FruitPlatesConfigScrollFrame", content, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", content, "TOPLEFT", 18, -90)
-    scroll:SetPoint("BOTTOMRIGHT", content, "BOTTOMRIGHT", -30, 16)
+    scroll:SetPoint("BOTTOMRIGHT", content, "BOTTOMRIGHT", -30, 28)
 
     local child = CreateFrame("Frame", nil, scroll)
     child:SetWidth(620)
     child:SetHeight(780)
     child.controls = {}
+    child._fpPagePool = {}
+    self.pageWidgets = {}
     scroll:SetScrollChild(child)
 
     self.window = f
@@ -3465,6 +2946,75 @@ function Config:CreateWindow()
     self.scrollFrame = scroll
     self.scrollChild = child
     self.sidebarButtons = {}
+
+    local grip = CreateFrame("Button", nil, f)
+    grip:SetWidth(18)
+    grip:SetHeight(18)
+    grip:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -4, 4)
+    grip:SetFrameLevel(content:GetFrameLevel() + 8)
+    grip:SetNormalTexture([[Interface\ChatFrame\UI-ChatIM-SizeGrabber-Up]])
+    grip:SetHighlightTexture([[Interface\ChatFrame\UI-ChatIM-SizeGrabber-Highlight]])
+    grip:SetPushedTexture([[Interface\ChatFrame\UI-ChatIM-SizeGrabber-Down]])
+    local resizeHint = Font(grip, "Drag to resize", "GameFontHighlightSmall", 10, "muted")
+    resizeHint:SetPoint("RIGHT", grip, "LEFT", -5, 0)
+    self.resizeGrip = grip
+
+    local function ResizeContent()
+        local width = math.max(620, f:GetWidth() - 240)
+        child:SetWidth(width)
+        self.subtitle:SetWidth(width)
+        if self.ResizePreview then self:ResizePreview() end
+    end
+    -- Resize from the cursor's starting position, not the native sizing anchor.
+    -- This keeps the window still when the grip is clicked without dragging.
+    local resize
+    local function StopResize()
+        grip:SetScript("OnUpdate", nil)
+        resize = nil
+        f._fpSizing = nil
+    end
+    local function UpdateResize()
+        if not resize then return end
+        if IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then
+            StopResize()
+            return
+        end
+        local x, y = GetCursorPosition()
+        local w = math.max(860, math.min(resize.maxWidth, resize.width + (x - resize.x) / resize.scale))
+        local h = math.max(590, math.min(resize.maxHeight, resize.height + (resize.y - y) / resize.scale))
+        if w == f:GetWidth() and h == f:GetHeight() then return end
+        if not resize.anchored then
+            f:ClearAllPoints()
+            f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", resize.left, resize.top)
+            resize.anchored = true
+        end
+        f:SetWidth(w)
+        f:SetHeight(h)
+    end
+    grip:SetScript("OnMouseDown", function(_, button)
+        if button ~= "LeftButton" or resize then return end
+        local left, top = f:GetLeft(), f:GetTop()
+        local parentLeft, parentTop = UIParent:GetLeft(), UIParent:GetTop()
+        local scale = f:GetEffectiveScale()
+        if not left or not top or not parentLeft or not parentTop or not scale or scale <= 0 then return end
+        local ratio = UIParent:GetEffectiveScale() / scale
+        local x, y = GetCursorPosition()
+        local w, h = f:GetWidth(), f:GetHeight()
+        left = left - parentLeft * ratio
+        top = top - parentTop * ratio
+        resize = {
+            x = x, y = y, width = w, height = h, scale = scale,
+            left = left, top = top,
+            maxWidth = math.max(860, w, UIParent:GetWidth() * ratio - left),
+            maxHeight = math.max(590, h, UIParent:GetHeight() * ratio + top),
+        }
+        f._fpSizing = true
+        grip:SetScript("OnUpdate", UpdateResize)
+    end)
+    grip:SetScript("OnMouseUp", function(_, button)
+        if button == "LeftButton" then StopResize() end
+    end)
+    f:SetScript("OnSizeChanged", ResizeContent)
 
     local y = -16
     for i = 1, #PAGES do
@@ -3479,13 +3029,34 @@ function Config:CreateWindow()
     end
 
     if ColorPickerFrame and ColorPickerFrame.HookScript and not self.colorPickerKeyboardHooked then
-        ColorPickerFrame:HookScript("OnShow", function()
-            Config:ReleaseColorPickerKeyboard()
+        ColorPickerFrame:HookScript("OnShow", function(picker)
+            local auraManager = FP.AuraManager
+            if (Config.colorPickerFunc and picker.func == Config.colorPickerFunc)
+                or (auraManager and auraManager.pickerFunc and picker.func == auraManager.pickerFunc) then
+                Config:ReleaseColorPickerKeyboard()
+            end
+        end)
+        ColorPickerFrame:HookScript("OnHide", function(picker)
+            if Config.pickerKeyboardEnabled ~= nil then
+                picker:EnableKeyboard(Config.pickerKeyboardEnabled)
+                Config.pickerKeyboardEnabled = nil
+            end
         end)
         self.colorPickerKeyboardHooked = true
     end
 
     f:Hide()
+    f:SetScript("OnHide", function()
+        StopResize()
+        if FP.AuraManager then FP.AuraManager:Close() end
+        Config:ReleasePageWidgets()
+        if Config.HidePreview then Config:HidePreview(true) end
+        Config.selectedKey = nil
+        Config.plateTabs, Config.castbarTab, Config.totemTab = nil, nil, nil
+        Config.currentPage = nil
+        Config:ResetCollapse()
+        Config.scrollFrame:SetVerticalScroll(0)
+    end)
     return f
 end
 
@@ -3495,14 +3066,14 @@ function Config:Toggle()
         f:Hide()
     else
         f:Show()
-        self:SelectPage(self.selectedKey or "general")
+        self:SelectPage("general")
     end
 end
 
 function Config:Open()
     local f = self:CreateWindow()
     f:Show()
-    self:SelectPage(self.selectedKey or "general")
+    self:SelectPage("general")
 end
 
 
