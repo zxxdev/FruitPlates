@@ -5,14 +5,14 @@ local client_helper = require("spec.helpers.client")
 local widget = client_helper.widget
 
 describe("ApplyBarStyle", function()
-    local FP, bar, strips
+    local FP, bar, strips, color
 
     before_each(function()
         local _
         _, _, FP = client_helper.load()
         assert(loadfile("FruitPlates/Core/BarStyle.lua"))("FruitPlates", {})
         FP.media = {roundedCastBorder = "cast", roundedHealthBorder = "health"}
-        FP.db = {nameplates = {roundedBorderColor = {r = 0, g = 0, b = 0}}}
+        color = {r = 0, g = 0, b = 0}
 
         strips = {}
         bar = widget({
@@ -34,8 +34,8 @@ describe("ApplyBarStyle", function()
     end)
 
     it("tints the rounded border once, then leaves it alone", function()
-        FP:ApplyBarStyle(bar, "ROUNDED_CLEAN", false)
-        FP:ApplyBarStyle(bar, "ROUNDED_CLEAN", false)
+        FP:ApplyBarStyle(bar, "ROUNDED_CLEAN", false, color)
+        FP:ApplyBarStyle(bar, "ROUNDED_CLEAN", false, color)
 
         assert.equal(3, #strips)
         for _, tex in ipairs(strips) do
@@ -45,34 +45,34 @@ describe("ApplyBarStyle", function()
     end)
 
     it("tints the art in grey, so a colour keeps its hue, but leaves white as gold", function()
-        FP.db.nameplates.roundedBorderColor = {r = 0, g = 0, b = 1}
-        FP:ApplyBarStyle(bar, "ROUNDED_CLEAN", false)
+        color = {r = 0, g = 0, b = 1}
+        FP:ApplyBarStyle(bar, "ROUNDED_CLEAN", false, color)
         assert.is_true(strips[1].grey)
 
-        FP.db.nameplates.roundedBorderColor = {r = 1, g = 1, b = 1}
-        FP:ApplyBarStyle(bar, "ROUNDED_CLEAN", false)
+        color = {r = 1, g = 1, b = 1}
+        FP:ApplyBarStyle(bar, "ROUNDED_CLEAN", false, color)
         assert.is_false(strips[1].grey)
     end)
 
     it("tints again when the colour changes", function()
-        FP:ApplyBarStyle(bar, "ROUNDED_CLEAN", false)
-        FP.db.nameplates.roundedBorderColor = {r = 1, g = 0, b = 0}
-        FP:ApplyBarStyle(bar, "ROUNDED_CLEAN", false)
+        FP:ApplyBarStyle(bar, "ROUNDED_CLEAN", false, color)
+        color = {r = 1, g = 0, b = 0}
+        FP:ApplyBarStyle(bar, "ROUNDED_CLEAN", false, color)
 
         assert.equal(2, strips[1].calls.SetVertexColor)
         assert.same({1, 0, 0}, strips[1].color)
     end)
 
     it("changes the layout key with the colour, so the plates pick it up", function()
-        local black = FP:GetRoundedBorderKey()
-        FP.db.nameplates.roundedBorderColor = {r = 1, g = 1, b = 1}
+        local before = FP:GetRoundedBorderKey(color)
+        color = {r = 1, g = 1, b = 1}
 
-        assert.are_not.equal(black, FP:GetRoundedBorderKey())
+        assert.are_not.equal(before, FP:GetRoundedBorderKey(color))
     end)
 
     it("leaves the original gold when nothing is set", function()
-        FP.db = nil
+        color = nil
 
-        assert.same({1, 1, 1}, {FP:GetRoundedBorderColor()})
+        assert.same({1, 1, 1}, {FP:GetRoundedBorderColor(color)})
     end)
 end)

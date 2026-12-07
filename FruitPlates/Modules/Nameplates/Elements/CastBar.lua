@@ -868,7 +868,7 @@ function NP:Configure_CastBar(frame)
         .. tostring(db.stateTextFontSize or db.spellNameFontSize or db.fontSize or 9) .. "|"
         .. tostring(db.stateTextOffsetX or 0) .. "|"
         .. tostring(db.stateTextOffsetY or 0) .. "|"
-        .. (style ~= "CLASSIC" and FP:GetRoundedBorderKey() or "")
+        .. (style ~= "CLASSIC" and FP:GetRoundedBorderKey(frame.Health and frame.Health._fruitplatesBorderColor) or "")
 
     if castBar._fruitplatesConfigKey == key then
         return
@@ -880,7 +880,7 @@ function NP:Configure_CastBar(frame)
     castBar:SetWidth(db.width or 120)
     castBar:SetHeight(db.height or 8)
     castBar:SetStatusBarTexture(statusbar, "BORDER")
-    FP:ApplyBarStyle(castBar, style, true)
+    FP:ApplyBarStyle(castBar, style, true, frame.Health and frame.Health._fruitplatesBorderColor)
 
     castBar.Icon:ClearAllPoints()
     castBar.Icon:SetWidth(db.iconSize or 16)

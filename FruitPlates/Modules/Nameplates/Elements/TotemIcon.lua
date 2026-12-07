@@ -215,7 +215,7 @@ function NP:ApplyTotemNameplate(frame, info, db)
     end
     local tinted = false
     if style ~= "CLASSIC" then
-        local r, g, b = FP:GetRoundedBorderColor()
+        local r, g, b = FP:GetRoundedBorderColor(nil)
         tinted = health._fruitplatesBorderR ~= r or health._fruitplatesBorderG ~= g or health._fruitplatesBorderB ~= b
     end
     if resized or tinted or (health._fruitplatesBarStyle or "CLASSIC") ~= style then

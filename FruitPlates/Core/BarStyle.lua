@@ -19,19 +19,17 @@ local function SetClassicBorder(bar, shown)
     bar.borderright[method](bar.borderright)
 end
 
--- Tint for the rounded border art. The art is gold and the tint multiplies
--- it, so white keeps the original look and black makes it black.
-function FP:GetRoundedBorderColor()
-    local nameplates = self.db and self.db.nameplates
-    local c = nameplates and nameplates.roundedBorderColor
-    if not c then return 1, 1, 1 end
-    return tonumber(c.r) or 1, tonumber(c.g) or 1, tonumber(c.b) or 1
+-- Tint for the rounded border art, saved per plate type with the healthbar
+-- (health.borderColor). The art is gold; white, or nothing saved, keeps it.
+function FP:GetRoundedBorderColor(color)
+    if not color then return 1, 1, 1 end
+    return tonumber(color.r) or 1, tonumber(color.g) or 1, tonumber(color.b) or 1
 end
 
 -- Part of the healthbar and castbar layout keys, so a new tint reaches the
 -- plates through the same path as any other layout change.
-function FP:GetRoundedBorderKey()
-    local r, g, b = self:GetRoundedBorderColor()
+function FP:GetRoundedBorderKey(color)
+    local r, g, b = self:GetRoundedBorderColor(color)
     return tostring(r) .. "," .. tostring(g) .. "," .. tostring(b)
 end
 
@@ -41,7 +39,7 @@ function FP:GetBarStyle(style)
     return "CLASSIC"
 end
 
-function FP:ApplyBarStyle(bar, style, castbar)
+function FP:ApplyBarStyle(bar, style, castbar, borderColor)
     style = self:GetBarStyle(style)
     if style == "CLASSIC" then
         if not bar._fruitplatesRounded then return end
@@ -82,7 +80,7 @@ function FP:ApplyBarStyle(bar, style, castbar)
     -- per refresh. Gold has almost no blue, so a tint multiplied straight onto
     -- it turns blue into black. Any colour but white goes onto the art in grey
     -- instead, and comes out in its own hue.
-    local tr, tg, tb = self:GetRoundedBorderColor()
+    local tr, tg, tb = self:GetRoundedBorderColor(borderColor)
     if bar._fruitplatesBorderR ~= tr or bar._fruitplatesBorderG ~= tg or bar._fruitplatesBorderB ~= tb then
         local grey = not (tr == 1 and tg == 1 and tb == 1)
         for i = 1, 3 do

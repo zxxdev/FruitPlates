@@ -950,12 +950,12 @@ function Config:FamilyFromPlateGroup(group)
     return "npc"
 end
 
-function Config:EnsureRoundedBorderColorDB()
-    local nameplates = FP.db and FP.db.nameplates
-    if not nameplates then return {r = 1, g = 1, b = 1} end
+-- White is the untinted gold, the same as nothing saved.
+function Config:EnsureBorderColorDB(health)
+    if not health then return {r = 1, g = 1, b = 1} end
 
-    nameplates.roundedBorderColor = nameplates.roundedBorderColor or {}
-    local c = nameplates.roundedBorderColor
+    health.borderColor = health.borderColor or {}
+    local c = health.borderColor
     if tonumber(c.r) == nil then c.r = 1 end
     if tonumber(c.g) == nil then c.g = 1 end
     if tonumber(c.b) == nil then c.b = 1 end
@@ -1085,21 +1085,11 @@ function Config:BuildGeneral()
         function() return tonumber(FP.db.nameplates.hitboxHeight) or 28 end,
         function(v) FP.db.nameplates.hitboxHeight = v end)
 
-    self:CreateSubDivider(p, "Rounded Border", -526)
+    self:CreateDescription(p, "FruitPlates is heavily focused on the |cff36f0b0arena environment|r. Most features rely on trusted unit tokens: arena1-5, arenapets, target, focus, and party/raid members. Due to 3.3.5a client limitations, open-world detection is more limited and usually depends on target, focus, mouseover, or party/raid data.", 22, -530, 560, 11)
 
-    self:CreateColorPicker(p, "Rounded Border Color", nil, 24, -554,
-        function() return self:EnsureRoundedBorderColorDB() end,
-        function(r, g, b)
-            local c = self:EnsureRoundedBorderColorDB()
-            c.r, c.g, c.b = r, g, b
-        end)
-    self:CreateDescription(p, "Tints the border of the Rounded styles. White keeps the original gold.", 300, -576, 260, 10)
+    self:CreateDescription(p, "For bug reports, include the FruitPlates version, your client language and the steps that reproduce the issue. The project is on GitHub under Fruitdealer1337/FruitPlates.", 22, -658, 560, 11)
 
-    self:CreateDescription(p, "FruitPlates is heavily focused on the |cff36f0b0arena environment|r. Most features rely on trusted unit tokens: arena1-5, arenapets, target, focus, and party/raid members. Due to 3.3.5a client limitations, open-world detection is more limited and usually depends on target, focus, mouseover, or party/raid data.", 22, -664, 560, 11)
-
-    self:CreateDescription(p, "For bug reports, include the FruitPlates version, your client language and the steps that reproduce the issue. The project is on GitHub under Fruitdealer1337/FruitPlates.", 22, -792, 560, 11)
-
-    p:SetHeight(940)
+    p:SetHeight(800)
 end
 
 
@@ -1215,6 +1205,18 @@ function Config:CreateHealthStyleControls(p, group, y)
                 for i = 1, #p.tabRefresh do p.tabRefresh[i]() end
             end
         end)
+
+    -- The Rounded styles draw a gold border; this tints it. Classic has no
+    -- such border, so the picker is off there.
+    self:CreateColorPicker(p, "Border Color", nil, 300, y - 70,
+        function() return self:EnsureBorderColorDB(first()) end,
+        function(r, g, b)
+            self:ForEachUnit(group, function(db)
+                local c = self:EnsureBorderColorDB(db.health)
+                c.r, c.g, c.b = r, g, b
+            end)
+        end,
+        function() return FP:GetBarStyle(first().style) == "CLASSIC" end)
 end
 
 function Config:CreateHealthTextControls(p, group, y)
@@ -1290,7 +1292,7 @@ function Config:BuildPlateHealthbarTab(group)
             function() return self:GetHealthbarTexture(first()) end,
             function(v) self:SetHealthbarTextureForGroup(group, v) end)
         self:CreateHealthStyleControls(p, group, y - 112)
-        y = y - 220
+        y = y - 310
     end
 
     local colorsOpen = self:CreatePlateCollapsibleSection(p, group, "Colors", "healthbar.colors", y)
@@ -1637,7 +1639,7 @@ function Config:BuildNPCPetHealthbarTab()
             function() return self:GetHealthbarTexture(npc()) end,
             function(v) eachNPC(function(db) db.health.statusbar = v end) end)
         self:CreateHealthStyleControls(p, "npc", y - 82)
-        y = y - 190
+        y = y - 280
     end
 
     local petOpen = self:CreatePlateCollapsibleSection(p, "npcpet", "Pet Settings", "healthbar.pet", y)
@@ -1654,7 +1656,7 @@ function Config:BuildNPCPetHealthbarTab()
             function() return self:GetHealthbarTexture(pet()) end,
             function(v) eachPet(function(db) db.health.statusbar = v end) end)
         self:CreateHealthStyleControls(p, "pet", y - 162)
-        y = y - 270
+        y = y - 360
     end
 
     local colorsOpen = self:CreatePlateCollapsibleSection(p, "npcpet", "Colors", "healthbar.colors", y)
@@ -1934,7 +1936,7 @@ function Config:BuildEnemyPlateHealthbarTab()
             function() return self:GetHealthbarTexture(first()) end,
             function(v) self:SetHealthbarTextureForGroup(group, v) end)
         self:CreateHealthStyleControls(p, group, y - 112)
-        y = y - 220
+        y = y - 310
     end
 
     local colorsOpen = self:CreateEnemyCollapsibleSection(p, "Colors", "healthbar.colors", y)
