@@ -1078,7 +1078,7 @@ function Config:BuildGeneral()
     self:CreateSubDivider(p, "Click Area", -392)
 
     -- Same spacing as the Mouseover Highlight section: check, then the sliders.
-    self:CreateCheck(p, "Name in Click Area", "The name above the bar can be hovered and clicked too. Plates are drawn lower by the name's height.", 22, -414,
+    self:CreateCheck(p, "Include Name in Click Area", "The name above the bar can be hovered and clicked too. The plate moves down by the name's height.", 22, -414,
         function() return FP.db.nameplates.hitboxIncludeName == true end,
         function(v) FP.db.nameplates.hitboxIncludeName = v end)
 
