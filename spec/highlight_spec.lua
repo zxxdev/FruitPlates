@@ -1,26 +1,102 @@
--- Target highlight: work happens only where a glow is, or was, shown.
+-- Highlight: work happens only where something is, or was, highlighted.
 -- Run with `busted` from the repository root.
 
 local client_helper = require("spec.helpers.client")
 local widget = client_helper.widget
 
+local function box()
+    return widget({Top = widget(), Bottom = widget(), Left = widget(), Right = widget()})
+end
+
 describe("Update_Highlight", function()
-    local client, NP, frame, hl
+    local client, NP, FP, frame, plate, hl
 
     before_each(function()
-        client, NP = client_helper.load()
+        client, NP, FP = client_helper.load()
 
+        -- The plate's rectangle, with each read counted.
+        plate = widget()
+        for _, edge in ipairs({"GetLeft", "GetRight", "GetTop", "GetBottom", "GetEffectiveScale"}) do
+            plate[edge] = function(self)
+                self.calls.rect = (self.calls.rect or 0) + 1
+                return 1
+            end
+        end
         hl = widget({
             HealthGlow = widget(),
             IconGlow = widget(),
+            HoverHealthGlow = widget(),
+            HoverIconGlow = widget(),
+            HoverHealthBox = box(),
+            HoverIconBox = box(),
         })
         frame = widget({
             shown = true,
             UnitType = "ENEMY_PLAYER",
             Health = widget({shown = true}),
             Highlight = hl,
+            -- Muted by the addon (alpha 0) but driven by the client.
+            oldHighlight = widget({shown = false, alpha = 0}),
         })
+        frame.GetParent = function() return plate end
         NP.VisiblePlates = {[frame] = true}
+    end)
+
+    it("does not search the plates while the cursor is on no unit", function()
+        local reads = 0
+        frame.oldHighlight.IsShown = function(self)
+            reads = reads + 1
+            return self.shown
+        end
+
+        NP:Update_Highlight(frame)
+
+        assert.is_nil(frame.isHovered)
+        assert.equal(0, reads)
+        assert.is_nil(plate.calls.rect)
+    end)
+
+    it("still measures the plates when the client's highlight is not showing", function()
+        client.units.mouseover = {name = "Jaina", guid = "0x02", reaction = 2, player = 1}
+
+        NP:Update_Highlight(frame)
+
+        assert.is_true((plate.calls.rect or 0) > 0)
+    end)
+
+    it("finds the hovered plate from the client's own highlight", function()
+        client.units.mouseover = {name = "Jaina", guid = "0x02", reaction = 2, player = 1}
+        frame.oldHighlight.shown = true
+
+        NP:Update_Highlight(frame)
+
+        assert.is_true(frame.isHovered)
+    end)
+
+    it("takes the hover down when the cursor leaves the plate", function()
+        NP.db.highlight.mouseover = {enable = true, mode = "BOX"}
+        client.units.mouseover = {name = "Jaina", guid = "0x02", reaction = 2, player = 1}
+        frame.oldHighlight.shown = true
+        NP:Update_Highlight(frame)
+        assert.is_true(hl.HoverHealthBox.shown)
+
+        client.units.mouseover = nil
+        frame.oldHighlight.shown = false
+        client.now = client.now + 0.1
+        NP:Update_Highlight(frame)
+
+        assert.is_nil(frame.isHovered)
+        assert.is_false(hl.HoverHealthBox.shown)
+    end)
+
+    it("keeps the client's highlight shown, only invisible, so it can still tell the hovered plate", function()
+        frame.oldHighlight.shown = true
+        frame.oldHighlight.alpha = 1
+
+        FP:MuteObject(frame.oldHighlight)
+
+        assert.is_true(frame.oldHighlight.shown)
+        assert.equal(0, frame.oldHighlight.alpha)
     end)
 
     it("does not hide again what a plate that is not the target never showed", function()
@@ -31,6 +107,8 @@ describe("Update_Highlight", function()
         assert.is_nil(hl.calls.Hide)
         assert.is_nil(hl.HealthGlow.calls.Hide)
         assert.is_nil(hl.IconGlow.calls.Hide)
+        assert.is_nil(hl.HoverHealthGlow.calls.Hide)
+        assert.is_nil(hl.HoverHealthBox.calls.Hide)
     end)
 
     it("shows the target glow once, then leaves its anchor alone", function()

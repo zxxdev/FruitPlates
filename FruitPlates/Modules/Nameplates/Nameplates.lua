@@ -1739,7 +1739,9 @@ function NP:HideNativePlateParts(frame, force)
     end
     FP:WipeObject(frame.oldCastBarBorder)
     FP:WipeObject(frame.oldBorder)
-    FP:WipeObject(frame.oldHighlight)
+    -- Muted, not hidden: this region is the client's own "plate under the
+    -- cursor" sensor and hiding it latches the answer off.
+    FP:MuteObject(frame.oldHighlight)
     FP:WipeObject(frame.Threat)
     if frame.BossIcon then frame.BossIcon:SetAlpha(0) end
     if frame.EliteIcon then frame.EliteIcon:SetAlpha(0) end
@@ -1891,7 +1893,7 @@ function NP:SetMouseoverFrame(frame)
     end
 
     if frame.oldHighlight then
-        FP:WipeObject(frame.oldHighlight)
+        FP:MuteObject(frame.oldHighlight)
     end
     if frame.oldCastBar then
         FP:WipeObject(frame.oldCastBar)

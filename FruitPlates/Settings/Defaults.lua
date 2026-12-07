@@ -157,10 +157,12 @@ FP.Defaults = {
         groupOnlyFriendlyClassStyling = false,
         highlight = {
             mouseover = {
-                alpha = 0,
-                color = { a = 0, b = 1, g = 1, r = 1 },
-                enable = false,
-                padding = 0,
+                alpha = 0.4,
+                boxThickness = 1,
+                color = { b = 1, g = 1, r = 1 },
+                enable = true,
+                mode = "BLIZZARD",
+                padding = 5,
             },
             target = {
                 alpha = 1,
