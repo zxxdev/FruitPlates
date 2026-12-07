@@ -9,7 +9,7 @@
 > - The target glow is sent to the client only when it changes.
 > - Earth Shield (every rank) and Sacred Shield as priority buffs.
 > - The plate under the cursor is highlighted, in one of four styles (General).
-> - The gold border of the Rounded styles can be tinted, black for example (General).
+> - The gold border of the Rounded styles can be tinted per plate type, black for example (Border Color, under Nameplate Style).
 >
 > Download this fork from its [releases](https://github.com/zxxdev/FruitPlates/releases/latest). The original repository has no license. This fork credits its author, and it will take its downloads down if they ask.
 
