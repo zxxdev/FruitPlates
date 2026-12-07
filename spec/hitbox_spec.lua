@@ -56,6 +56,42 @@ describe("SetSize", function()
         assert.same({0, 12}, unitFrame.points.BOTTOMRIGHT)
     end)
 
+    describe("with the name in the click area", function()
+        before_each(function()
+            NP.db.hitboxHeight = 4
+            NP.db.hitboxIncludeName = true
+            NP.db.units.ENEMY_PLAYER.name = {enable = true, fontSize = 11, yOffset = 0, parent = "Health"}
+            -- This client anchors the raw plate by its top edge.
+            plate.GetPoint = function() return "TOP" end
+        end)
+
+        it("grows the box by the name's height and draws the plate that much lower", function()
+            NP:SetSize(plate)
+
+            -- The name's bottom is 2 above the bar, and it is 11 tall.
+            assert.equal(10 + 4 + 13, plate.height)
+            assert.same({0, -13}, unitFrame.points.TOPLEFT)
+            assert.same({0, -13}, unitFrame.points.BOTTOMRIGHT)
+        end)
+
+        it("leaves the box alone when the name is off", function()
+            NP.db.units.ENEMY_PLAYER.name.enable = false
+
+            NP:SetSize(plate)
+
+            assert.equal(10 + 4, plate.height)
+            assert.is_nil(unitFrame.calls.ClearAllPoints)
+        end)
+
+        it("is off unless asked for", function()
+            NP.db.hitboxIncludeName = nil
+
+            NP:SetSize(plate)
+
+            assert.equal(10 + 4, plate.height)
+        end)
+    end)
+
     it("covers a bar nudged sideways", function()
         NP.db.units.ENEMY_PLAYER.health.xOffset = -10
         NP.db.hitboxPadding = 0

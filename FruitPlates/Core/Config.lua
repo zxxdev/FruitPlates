@@ -1077,19 +1077,24 @@ function Config:BuildGeneral()
 
     self:CreateSubDivider(p, "Click Area", -392)
 
-    self:CreateSlider(p, "Click Area Padding", "Extra pixels around the healthbar that can be hovered and clicked.", 24, -436, 0, 20, 1,
+    -- Same spacing as the Mouseover Highlight section: check, then the sliders.
+    self:CreateCheck(p, "Name in Click Area", "The name above the bar can be hovered and clicked too. Plates are drawn lower by the name's height.", 22, -414,
+        function() return FP.db.nameplates.hitboxIncludeName == true end,
+        function(v) FP.db.nameplates.hitboxIncludeName = v end)
+
+    self:CreateSlider(p, "Click Area Padding", "Extra pixels around the healthbar that can be hovered and clicked.", 24, -515, 0, 20, 1,
         function() return tonumber(FP.db.nameplates.hitboxPadding) or 4 end,
         function(v) FP.db.nameplates.hitboxPadding = v end)
 
-    self:CreateSlider(p, "Plate Hit Height", "Empty click area below each plate. Lower it to reach plates stacked underneath.", 300, -436, 4, 40, 1,
+    self:CreateSlider(p, "Plate Hit Height", "Empty click area below each plate. Lower it to reach plates stacked underneath.", 300, -515, 4, 40, 1,
         function() return tonumber(FP.db.nameplates.hitboxHeight) or 28 end,
         function(v) FP.db.nameplates.hitboxHeight = v end)
 
-    self:CreateDescription(p, "FruitPlates is heavily focused on the |cff36f0b0arena environment|r. Most features rely on trusted unit tokens: arena1-5, arenapets, target, focus, and party/raid members. Due to 3.3.5a client limitations, open-world detection is more limited and usually depends on target, focus, mouseover, or party/raid data.", 22, -530, 560, 11)
+    self:CreateDescription(p, "FruitPlates is heavily focused on the |cff36f0b0arena environment|r. Most features rely on trusted unit tokens: arena1-5, arenapets, target, focus, and party/raid members. Due to 3.3.5a client limitations, open-world detection is more limited and usually depends on target, focus, mouseover, or party/raid data.", 22, -609, 560, 11)
 
-    self:CreateDescription(p, "For bug reports, include the FruitPlates version, your client language and the steps that reproduce the issue. The project is on GitHub under Fruitdealer1337/FruitPlates.", 22, -658, 560, 11)
+    self:CreateDescription(p, "For bug reports, include the FruitPlates version, your client language and the steps that reproduce the issue. The project is on GitHub under Fruitdealer1337/FruitPlates.", 22, -737, 560, 11)
 
-    p:SetHeight(800)
+    p:SetHeight(880)
 end
 
 
