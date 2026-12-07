@@ -56,6 +56,24 @@ describe("Update_Highlight", function()
         assert.is_nil(plate.calls.rect)
     end)
 
+    it("highlights your target under the cursor even when the client sets no mouseover", function()
+        frame.isTarget = true
+        plate.IsMouseOver = function() return true end
+
+        NP:Update_Highlight(frame)
+
+        assert.is_true(frame.isHovered)
+    end)
+
+    it("leaves your target alone when the cursor is not on its plate", function()
+        frame.isTarget = true
+        plate.IsMouseOver = function() return false end
+
+        NP:Update_Highlight(frame)
+
+        assert.is_nil(frame.isHovered)
+    end)
+
     it("still measures the plates when the client's highlight is not showing", function()
         client.units.mouseover = {name = "Jaina", guid = "0x02", reaction = 2, player = 1}
 
