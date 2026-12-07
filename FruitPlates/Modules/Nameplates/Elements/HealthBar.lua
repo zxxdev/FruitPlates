@@ -334,6 +334,7 @@ function NP:Configure_HealthBar(frame)
         .. (textEnabled and (textDB.font or "") or "") .. "|"
         .. tostring(textEnabled and (textDB.fontSize or 10) or "") .. "|"
         .. tostring(tr) .. "|" .. tostring(tg) .. "|" .. tostring(tb)
+        .. "|" .. (style ~= "CLASSIC" and FP:GetRoundedBorderKey() or "")
         .. "|" .. tostring(outlineEnabled) .. "|" .. tostring(thickness)
         .. "|" .. tostring(or_) .. "|" .. tostring(og) .. "|" .. tostring(ob)
 

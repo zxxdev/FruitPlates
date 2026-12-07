@@ -213,7 +213,12 @@ function NP:ApplyTotemNameplate(frame, info, db)
         health:SetWidth(width)
         health:SetHeight(height)
     end
-    if resized or (health._fruitplatesBarStyle or "CLASSIC") ~= style then
+    local tinted = false
+    if style ~= "CLASSIC" then
+        local r, g, b = FP:GetRoundedBorderColor()
+        tinted = health._fruitplatesBorderR ~= r or health._fruitplatesBorderG ~= g or health._fruitplatesBorderB ~= b
+    end
+    if resized or tinted or (health._fruitplatesBarStyle or "CLASSIC") ~= style then
         FP:ApplyBarStyle(health, style, false)
     end
     -- The next ordinary occupant must not reuse the mini-plate layout cache.

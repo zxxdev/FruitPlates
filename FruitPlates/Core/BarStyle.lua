@@ -19,6 +19,22 @@ local function SetClassicBorder(bar, shown)
     bar.borderright[method](bar.borderright)
 end
 
+-- Tint for the rounded border art. The art is gold and the tint multiplies
+-- it, so white keeps the original look and black makes it black.
+function FP:GetRoundedBorderColor()
+    local nameplates = self.db and self.db.nameplates
+    local c = nameplates and nameplates.roundedBorderColor
+    if not c then return 1, 1, 1 end
+    return tonumber(c.r) or 1, tonumber(c.g) or 1, tonumber(c.b) or 1
+end
+
+-- Part of the healthbar and castbar layout keys, so a new tint reaches the
+-- plates through the same path as any other layout change.
+function FP:GetRoundedBorderKey()
+    local r, g, b = self:GetRoundedBorderColor()
+    return tostring(r) .. "," .. tostring(g) .. "," .. tostring(b)
+end
+
 -- Keep the original saved key for the shadowed style.
 function FP:GetBarStyle(style)
     if style == "ROUNDED" or style == "ROUNDED_CLEAN" then return style end
@@ -60,6 +76,20 @@ function FP:ApplyBarStyle(bar, style, castbar)
         strip[2]:SetTexCoord(a / 128, b / 128, top / 32, bottom / 32)
         strip[3]:SetTexture(path)
         strip[3]:SetTexCoord(b / 128, r / 128, top / 32, bottom / 32)
+    end
+
+    -- Sent only when the tint changes; this runs on layout changes, never
+    -- per refresh. Gold has almost no blue, so a tint multiplied straight onto
+    -- it turns blue into black. Any colour but white goes onto the art in grey
+    -- instead, and comes out in its own hue.
+    local tr, tg, tb = self:GetRoundedBorderColor()
+    if bar._fruitplatesBorderR ~= tr or bar._fruitplatesBorderG ~= tg or bar._fruitplatesBorderB ~= tb then
+        local grey = not (tr == 1 and tg == 1 and tb == 1)
+        for i = 1, 3 do
+            strip[i]:SetDesaturated(grey)
+            strip[i]:SetVertexColor(tr, tg, tb)
+        end
+        bar._fruitplatesBorderR, bar._fruitplatesBorderG, bar._fruitplatesBorderB = tr, tg, tb
     end
 
     local w, h = bar:GetWidth(), bar:GetHeight()
