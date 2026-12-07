@@ -29,15 +29,13 @@ local PROTECTED_CAST_AURAS = {
 local AURA_MASTERY = 31821
 local CONCENTRATION_AURA = 19746
 
--- How often a cast in progress re-checks the "do not kick" buffs.
-local CAST_PROTECTED_RECHECK = 0.2
-
 local function ResetCast(castBar)
     castBar.casting = nil
     castBar.channeling = nil
     castBar.notInterruptible = nil
     castBar.protectedCast = nil
     castBar.holdState = nil
+    castBar.holdTime = 0
     castBar.spellName = nil
     castBar.value = nil
     castBar.max = nil
@@ -45,8 +43,17 @@ local function ResetCast(castBar)
     castBar.endTime = nil
     castBar.delay = 0
     if castBar.StateText then
-        castBar.StateText:SetText("")
+        -- Totem-only plates may never configure their unused castbar.
+        if castBar.StateText._fruitplatesFontKey then castBar.StateText:SetText("") end
         castBar.StateText:Hide()
+    end
+end
+
+function NP:Clear_CastBar(frame)
+    local castBar = frame.CastBar
+    if castBar then
+        ResetCast(castBar)
+        castBar:Hide()
     end
 end
 
@@ -59,28 +66,6 @@ local function HideNativeCastBarParts(frame)
         FP:WipeObject(frame.oldCastBar.Shield)
     end
     FP:WipeObject(frame.oldCastBarBorder)
-end
-
--- Most plates are not casting on most frames, and the idle branches of
--- Update_CastBar used to re-run the whole teardown on every one of them: about
--- fifteen C calls per plate per frame to park a bar that was already parked.
--- The native pieces are swept by HideNativePlateParts every 0.15s anyway, so
--- re-asserting them here at full frame rate was redundant on top of that.
-local CASTBAR_IDLE_SWEEP = 0.2
-
-local function ParkCastBar(frame, castBar)
-    local now = GetTime()
-    if not castBar._fruitplatesNextIdleSweep or now >= castBar._fruitplatesNextIdleSweep then
-        castBar._fruitplatesNextIdleSweep = now + CASTBAR_IDLE_SWEEP
-        HideNativeCastBarParts(frame)
-    end
-
-    -- Derived rather than flagged, so it cannot fall out of sync with whoever
-    -- shows the bar.
-    if castBar:IsShown() or castBar.casting or castBar.channeling then
-        ResetCast(castBar)
-        castBar:Hide()
-    end
 end
 
 local function HasProtectedCastAura(unit)
@@ -108,20 +93,6 @@ local function FormatTime(value)
     value = tonumber(value) or 0
     if value < 0 then value = 0 end
     return string.format("%.1f", value)
-end
-
--- The cast timer used to call SetText on every frame of every visible cast, but
--- at one decimal the text only changes ten times a second: the other five
--- frames in six re-shaped the font string to draw the same characters. Every
--- writer of the timer goes through here, so the memo can never disagree with
--- what the font string is actually showing.
-local function SetCastTime(castBar, text)
-    local label = castBar and castBar.Time
-    if not label then return end
-    if label._fruitplatesText ~= text then
-        label._fruitplatesText = text
-        label:SetText(text)
-    end
 end
 
 
@@ -233,6 +204,14 @@ local function GetCastBarDBForFrame(rootDB, frame)
     return GetCastBarDB(rootDB, layoutType), layoutType
 end
 
+local function SetCastBarIconTexture(icon, texture)
+    icon.texture:SetTexture(texture)
+    icon._fruitplatesCastIconTexture = texture
+    if icon._fruitplatesRoundedIcon then
+        FP:ApplyRoundedIcon(icon, icon.texture, true, texture, unpack(FP.TexCoords))
+    end
+end
+
 local function ApplyCastBarIconVisibility(castBar, db)
     if not castBar or not castBar.Icon then return end
 
@@ -258,7 +237,7 @@ function NP:Update_CastBarOnUpdate(elapsed)
                 self:Hide()
                 return
             end
-            SetCastTime(self, FormatTime((self.max or 0) - (self.value or 0)))
+            self.Time:SetText(FormatTime((self.max or 0) - (self.value or 0)))
         else
             self.value = (self.value or 0) - elapsed
             if self.value <= 0 then
@@ -266,7 +245,7 @@ function NP:Update_CastBarOnUpdate(elapsed)
                 self:Hide()
                 return
             end
-            SetCastTime(self, FormatTime(self.value))
+            self.Time:SetText(FormatTime(self.value))
         end
 
         self:SetValue(self.value or 0)
@@ -314,26 +293,37 @@ local function NormalizeName(name)
     return string.lower(tostring(name))
 end
 
-function NP:GetRecentInterrupt(guid, name)
-    if not self.CastInterrupts then return nil end
-
-    local key = NormalizeGUID(guid)
-    local info = key and self.CastInterrupts[key] or nil
-
-    if not info then
-        local nameKey = NormalizeName(name)
-        info = nameKey and self.CastInterruptsByName and self.CastInterruptsByName[nameKey] or nil
+-- Keep name-only combat-log records usable when a GUID is unavailable.
+function NP:FindInterruptRecord(byGUID, byName, guid, name)
+    local guidKey = NormalizeGUID(guid)
+    local info = guidKey and byGUID and byGUID[guidKey]
+    if info then return info end
+    local nameKey = NormalizeName(name)
+    info = nameKey and byName and byName[nameKey]
+    if info and (not guidKey or not info.destGUID or guidKey == NormalizeGUID(info.destGUID)) then
+        return info
     end
+end
 
-    if not info then return nil end
-    if GetTime() - (info.time or 0) > 1.0 then
-        if key then self.CastInterrupts[key] = nil end
-        if info.destName and self.CastInterruptsByName then
-            self.CastInterruptsByName[NormalizeName(info.destName)] = nil
-        end
+function NP:ForgetInterruptRecord(byGUID, byName, info)
+    local guidKey, nameKey = NormalizeGUID(info.destGUID), NormalizeName(info.destName)
+    if guidKey and byGUID and byGUID[guidKey] == info then byGUID[guidKey] = nil end
+    if nameKey and byName and byName[nameKey] == info then byName[nameKey] = nil end
+end
+
+local function PruneInterruptIndex(index, now)
+    if not index then return end
+    for key, info in pairs(index) do
+        if info.expiration < now then index[key] = nil end
+    end
+end
+
+function NP:GetRecentInterrupt(guid, name)
+    local info = self:FindInterruptRecord(self.CastInterrupts, self.CastInterruptsByName, guid, name)
+    if info and GetTime() > info.expiration then
+        self:ForgetInterruptRecord(self.CastInterrupts, self.CastInterruptsByName, info)
         return nil
     end
-
     return info
 end
 
@@ -361,9 +351,8 @@ function NP:BeginCastHold(castBar, state, db)
         castBar.Name:SetText("")
     end
 
-    SetCastTime(castBar, "")
-    -- Interrupted casts keep the colored hold bar/state text, but the spell icon
-    -- disappears immediately. Canceled/protected/live behavior is unchanged.
+    castBar.Time:SetText("")
+
     if state == "INTERRUPTED" and castBar.Icon then
         castBar.Icon:Hide()
     end
@@ -387,8 +376,18 @@ function NP:COMBAT_LOG_EVENT_UNFILTERED(event, ...)
     local nameKey = NormalizeName(destName)
     if not guidKey and not nameKey then return end
 
+    -- Most combat-log destinations never acquire a visible plate to expire their record.
+    local now = GetTime()
+    if not self.nextInterruptPrune or now >= self.nextInterruptPrune then
+        PruneInterruptIndex(self.CastInterrupts, now)
+        PruneInterruptIndex(self.CastInterruptsByName, now)
+        PruneInterruptIndex(self.AuraLockouts, now)
+        PruneInterruptIndex(self.AuraLockoutsByName, now)
+        self.nextInterruptPrune = now + 10
+    end
+
     local info = {
-        time = GetTime(),
+        time = now, expiration = now + 1,
         sourceGUID = sourceGUID,
         sourceName = sourceName,
         destGUID = destGUID,
@@ -404,13 +403,11 @@ function NP:COMBAT_LOG_EVENT_UNFILTERED(event, ...)
 
     if guidKey then self.CastInterrupts[guidKey] = info end
     if nameKey then self.CastInterruptsByName[nameKey] = info end
-    if self.RegisterInterruptLockout then
+    if self.db.auras.enable ~= false then
         self:RegisterInterruptLockout(destGUID, destName, spellID, spellName)
     end
 
-    -- Combat log can arrive just after the castbar already decided "canceled".
-    -- If this visible trusted-token plate matches the interrupt target, correct
-    -- the hold color immediately.
+    -- A late combat-log event can correct a cast already shown as canceled.
     for frame in pairs(self.VisiblePlates or {}) do
         local unit = frame and (frame.unit or frame.castbarUnit)
         local unitGUID = unit and UnitExists(unit) and UnitGUID(unit) or nil
@@ -429,6 +426,7 @@ function NP:COMBAT_LOG_EVENT_UNFILTERED(event, ...)
 end
 
 function NP:Update_CastBar(frame, event, unit)
+    if frame and frame.isTotemPlate then return end
     local castBar = frame and frame.CastBar
     if not castBar or not frame.UnitType then return end
 
@@ -438,20 +436,26 @@ function NP:Update_CastBar(frame, event, unit)
 
     local db = GetCastBarDBForFrame(self.db, frame)
     if not CastBarAllowedByMode(self.db, frame.UnitType) or not db or not db.enable or not frame.Health or not frame.Health:IsShown() then
-        ParkCastBar(frame, castBar)
+        HideNativeCastBarParts(frame)
+        ResetCast(castBar)
+        castBar:Hide()
         return
     end
 
     unit = unit or frame.unit or frame.castbarUnit
 
     if IsPetUnitType(frame.UnitType) and not PetCastBarAllowed(self.db, frame, unit) then
-        ParkCastBar(frame, castBar)
+        HideNativeCastBarParts(frame)
+        ResetCast(castBar)
+        castBar:Hide()
         return
     end
 
     if not unit or not UnitExists(unit) then
         if not castBar.holdTime or castBar.holdTime <= 0 then
-            ParkCastBar(frame, castBar)
+            HideNativeCastBarParts(frame)
+            ResetCast(castBar)
+            castBar:Hide()
         end
         return
     end
@@ -466,9 +470,6 @@ function NP:Update_CastBar(frame, event, unit)
 
     if not name or not startTime or not endTime then
         if castBar:IsShown() and (castBar.casting or castBar.channeling) then
-            -- Only a cast that just stopped needs to know whether it was
-            -- kicked. This lookup lowercases the GUID and the name into new
-            -- strings, and it used to run for every idle unit on every pass.
             local recentInterrupt = self:GetRecentInterrupt(UnitGUID(unit), UnitName(unit))
             if recentInterrupt or event == "UNIT_SPELLCAST_INTERRUPTED" then
                 self:BeginCastHold(castBar, "INTERRUPTED", db)
@@ -490,44 +491,6 @@ function NP:Update_CastBar(frame, event, unit)
 
     startTime = startTime / 1000
     endTime = endTime / 1000
-
-    -- The same cast is already on the bar: its own OnUpdate moves the bar and
-    -- the timer. This path runs on every refresh of a casting unit, and it used
-    -- to rebuild the whole cast each time -- including a scan of up to forty
-    -- buffs for the "do not kick" check. A pushback changes the start or end
-    -- time, so a delayed cast still rebuilds. The buff scan is the one input
-    -- that can change in the middle of a cast, so it is re-checked a few times
-    -- a second instead.
-    if (castBar.casting or castBar.channeling)
-        and castBar._fruitplatesCastUnit == unit
-        and castBar.spellName == name
-        and castBar.startTime == startTime
-        and castBar.endTime == endTime
-        and (castBar.channeling and true or false) == channeling
-        and castBar:IsShown() then
-        local now = GetTime()
-        if not castBar._fruitplatesNextProtectedCheck or now >= castBar._fruitplatesNextProtectedCheck then
-            castBar._fruitplatesNextProtectedCheck = now + CAST_PROTECTED_RECHECK
-            local protectedCast = HasProtectedCastAura(unit)
-            if protectedCast ~= castBar.protectedCast then
-                castBar.protectedCast = protectedCast
-                if castBar.StateText then
-                    if db.showStateText ~= false and protectedCast then
-                        castBar.StateText:SetText("DO NOT KICK")
-                        castBar.StateText:Show()
-                    else
-                        castBar.StateText:SetText("")
-                        castBar.StateText:Hide()
-                    end
-                end
-                self:SetCastBarColor(castBar, protectedCast and "PROTECTED" or nil)
-            end
-        end
-        return
-    end
-
-    castBar._fruitplatesCastUnit = unit
-    castBar._fruitplatesNextProtectedCheck = GetTime() + CAST_PROTECTED_RECHECK
 
     if self.ClearInterruptLockout and self:ClearInterruptLockout(unit) then
         if self.Update_Auras then self:Update_Auras(frame, "new-cast-cleared-lockout", unit) end
@@ -575,13 +538,14 @@ function NP:Update_CastBar(frame, event, unit)
         castBar.Name:Show()
     end
 
-    SetCastTime(castBar, FormatTime(channeling and castBar.value or (castBar.max - castBar.value)))
+    castBar.Time:SetText(FormatTime(channeling and castBar.value or (castBar.max - castBar.value)))
+
     if texture then
-        castBar.Icon.texture:SetTexture(texture)
+        SetCastBarIconTexture(castBar.Icon, texture)
     elseif frame.oldCastBar and frame.oldCastBar.Icon and frame.oldCastBar.Icon.GetTexture then
-        castBar.Icon.texture:SetTexture(frame.oldCastBar.Icon:GetTexture())
+        SetCastBarIconTexture(castBar.Icon, frame.oldCastBar.Icon:GetTexture())
     else
-        castBar.Icon.texture:SetTexture(nil)
+        SetCastBarIconTexture(castBar.Icon, nil)
     end
 
     -- A kick hides the icon during the hold bar. If this unit starts another
@@ -660,9 +624,10 @@ local function BeginTestCast(self, frame, keepTimer)
         castBar.Name:Show()
     end
 
-    SetCastTime(castBar, FormatTime(CASTBAR_TEST_CAST_TIME))
+    castBar.Time:SetText(FormatTime(CASTBAR_TEST_CAST_TIME))
+
     if castBar.Icon and castBar.Icon.texture then
-        castBar.Icon.texture:SetTexture(CASTBAR_TEST_ICON)
+        SetCastBarIconTexture(castBar.Icon, CASTBAR_TEST_ICON)
     end
     ApplyCastBarIconVisibility(castBar, db)
 
@@ -719,7 +684,7 @@ function NP:UpdateCastBarTestBar(castBar, elapsed)
         castBar.casting = nil
         castBar.value = 0
         castBar:SetValue(0)
-        SetCastTime(castBar, FormatTime(CASTBAR_TEST_CAST_TIME))
+        castBar.Time:SetText(FormatTime(CASTBAR_TEST_CAST_TIME))
         if castBar.Spark then castBar.Spark:Hide() end
         castBar._fruitplatesCastBarTestPause = CASTBAR_TEST_PAUSE
         castBar:Show()
@@ -728,7 +693,8 @@ function NP:UpdateCastBarTestBar(castBar, elapsed)
 
     castBar:SetMinMaxValues(0, castBar.max or CASTBAR_TEST_CAST_TIME)
     castBar:SetValue(castBar.value or 0)
-    SetCastTime(castBar, FormatTime((castBar.max or CASTBAR_TEST_CAST_TIME) - (castBar.value or 0)))
+    castBar.Time:SetText(FormatTime((castBar.max or CASTBAR_TEST_CAST_TIME) - (castBar.value or 0)))
+
     if db.hideSpellName then
         castBar.Name:SetText("")
         castBar.Name:Hide()
@@ -817,11 +783,13 @@ function NP:UpdateCastBarTest()
 end
 
 function NP:Configure_CastBar(frame)
+    if frame and frame.isTotemPlate then return end
     local db, layoutType = GetCastBarDBForFrame(self.db, frame)
     local castBar = frame.CastBar
     if not db or not castBar then return end
 
     local statusbar = FP:FetchMedia("statusbar", self.db.statusbar)
+    local style = FP:GetBarStyle(frame.Health and frame.Health._fruitplatesBarStyle)
     local iconPosition = db.iconPosition or "LEFT"
     local nameX = db.spellNameOffsetX
     local nameY = db.spellNameOffsetY
@@ -834,6 +802,7 @@ function NP:Configure_CastBar(frame)
 
     local key = (layoutType or frame.UnitType or "") .. "|"
         .. (statusbar or "") .. "|"
+        .. style .. "|"
         .. tostring(db.xOffset or 0) .. "|"
         .. tostring(db.yOffset or -3) .. "|"
         .. tostring(db.width or 120) .. "|"
@@ -869,10 +838,17 @@ function NP:Configure_CastBar(frame)
     castBar:SetWidth(db.width or 120)
     castBar:SetHeight(db.height or 8)
     castBar:SetStatusBarTexture(statusbar, "BORDER")
+    FP:ApplyBarStyle(castBar, style, true)
 
     castBar.Icon:ClearAllPoints()
     castBar.Icon:SetWidth(db.iconSize or 16)
     castBar.Icon:SetHeight(db.iconSize or 16)
+    local rounded = style ~= "CLASSIC"
+    if rounded or castBar.Icon._fruitplatesRoundedIcon then
+        FP:SetIconSquareBorder(castBar.Icon, not rounded)
+        FP:ApplyRoundedIcon(castBar.Icon, castBar.Icon.texture, rounded,
+            castBar.Icon._fruitplatesCastIconTexture, unpack(FP.TexCoords))
+    end
     if db.showIcon then
         if iconPosition == "RIGHT" then
             castBar.Icon:SetPoint("BOTTOMLEFT", castBar, "BOTTOMRIGHT", db.iconOffsetX or 3, db.iconOffsetY or 0)

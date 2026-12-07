@@ -45,10 +45,6 @@ local function GlowOnUpdate(self, elapsed)
     end
 end
 
--- Exposed for /fp cpu, which needs the exact function object the client runs.
-FP.ProfileTargets = FP.ProfileTargets or {}
-FP.ProfileTargets.auraGlow = GlowOnUpdate
-
 function FP:CreateAuraGlow(icon)
     if not icon or icon.Glow then return icon and icon.Glow end
 
@@ -96,7 +92,7 @@ function FP:CreateAuraGlow(icon)
     return glow
 end
 
-function FP:ShowAuraGlow(icon, highlight)
+function FP:ShowAuraGlow(icon, highlight, customColor, customSize)
     if not icon then return end
     local glow = self:CreateAuraGlow(icon)
     if not glow then return end
@@ -105,9 +101,10 @@ function FP:ShowAuraGlow(icon, highlight)
     local height = icon:GetHeight() or width
     local db = self.db and self.db.nameplates and self.db.nameplates.auras
     local priority = db and db.priority or {}
-    local scale = tonumber(priority.glowScale) or 1.0
-    if scale < 0.25 then scale = 0.25 end
-    if scale > 3.0 then scale = 3.0 end
+    local scale = tonumber(customSize) or tonumber(priority.glowScale) or 1.0
+    local minScale,maxScale = .25,3
+    if customSize~=nil then minScale,maxScale=.1,2.5 end
+    scale=math.max(minScale,math.min(maxScale,scale))
 
     local thickness = tonumber(priority.glowThickness) or 0.60
     if thickness < 0.10 then thickness = 0.10 end
@@ -117,13 +114,13 @@ function FP:ShowAuraGlow(icon, highlight)
     -- Cheese outer/ants layers feel, without changing the icon itself.
     SetSize(glow, width * 1.8 * scale, height * 1.8 * scale)
 
-    local color = glowColors[highlight] or glowColors[1]
-    glow.spark:SetVertexColor(color[1], color[2], color[3], color[4])
-    glow.innerGlow:SetVertexColor(color[1], color[2], color[3], color[4])
-    glow.innerGlowOver:SetVertexColor(color[1], color[2], color[3], color[4])
-    glow.outerGlow:SetVertexColor(color[1], color[2], color[3], color[4])
-    glow.outerGlowOver:SetVertexColor(color[1], color[2], color[3], color[4])
-    glow.ants:SetVertexColor(color[1], color[2], color[3], color[4])
+    local color = customColor or glowColors[highlight] or glowColors[1]
+    glow.spark:SetVertexColor(color[1], color[2], color[3], color[4] or 1)
+    glow.innerGlow:SetVertexColor(color[1], color[2], color[3], color[4] or 1)
+    glow.innerGlowOver:SetVertexColor(color[1], color[2], color[3], color[4] or 1)
+    glow.outerGlow:SetVertexColor(color[1], color[2], color[3], color[4] or 1)
+    glow.outerGlowOver:SetVertexColor(color[1], color[2], color[3], color[4] or 1)
+    glow.ants:SetVertexColor(color[1], color[2], color[3], color[4] or 1)
 
     glow.spark:SetAlpha(0.18 + 0.07 * thickness)
     glow.innerGlow:SetAlpha(0.30 + 0.25 * thickness)

@@ -312,64 +312,47 @@ FP.PriorityAuraData = {
         [11305] = {type = "buffs_other", priority = 4}, -- Sprint
         [43012] = {type = "buffs_other", priority = 4}, -- Ice Barrier
         [48066] = {type = "buffs_other", priority = 4, highlight = 5}, -- Power Word: Shield
-        [974] = {type = "buffs_other", priority = 4}, -- Earth Shield rank 1
-        [32593] = {type = "buffs_other", priority = 4}, -- Earth Shield rank 2
-        [32594] = {type = "buffs_other", priority = 4}, -- Earth Shield rank 3
-        [49283] = {type = "buffs_other", priority = 4}, -- Earth Shield rank 4
-        [49284] = {type = "buffs_other", priority = 4}, -- Earth Shield rank 5
-        [53601] = {type = "buffs_other", priority = 4}, -- Sacred Shield
-        [58597] = {type = "buffs_other", priority = 4}, -- Sacred Shield proc
+        [58597] = {type = "buffs_other", priority = 4}, -- Sacred Shield
 
         [3034] = {type = "buffs_other", priority = 5}, -- Viper Sting
         [5118] = {type = "buffs_other", priority = 6}, -- Aspect of the Cheetah
         [25771] = {type = "buffs_other", priority = 10}, -- Forbearance
 
         -- SNARES
-        -- Movement snares do not stack. The strongest active one takes
-        -- precedence, and a weaker one is not applied at all while it is up --
-        -- even if the stronger one expires sooner. Hamstring and Piercing Howl
-        -- are both 50%, so every entry marked 50% below already caps your slow
-        -- and re-applying is a wasted GCD.
-        --   highlight 5 (blue)  = 50% or more, yours will not land
-        --   highlight 6 (teal)  = weaker than 50%, yours overrides it
+        [18223] = {type = "snare", priority = 1, highlight = 5}, -- Curse of Exhaustion
+        [31589] = {type = "snare", priority = 1, highlight = 5}, -- Slow
 
-        -- Stronger than Hamstring
-        [45524] = {type = "snare", priority = 1, highlight = 5}, -- Chains of Ice (DK) 95%, regains 10%/sec
+        [116] = {type = "snare", priority = 2, highlight = 5}, -- Frostbolt
+        [13810] = {type = "snare", priority = 2, highlight = 5}, -- Frost Trap Aura
+        [18118] = {type = "snare", priority = 2, highlight = 5}, -- Aftermath
+        [45524] = {type = "snare", priority = 2, highlight = 5}, -- Chains of Ice
+        [48827] = {type = "snare", priority = 2, highlight = 5}, -- Avenger's Shield
+        [61391] = {type = "snare", priority = 2, highlight = 5}, -- Typhoon
 
-        -- Equal to Hamstring (50%) -- hard snares
-        [31589] = {type = "snare", priority = 2, highlight = 5}, -- Slow (Mage) 50%
-        [120]   = {type = "snare", priority = 2, highlight = 5}, -- Cone of Cold (Mage) 50%
-        [11113] = {type = "snare", priority = 2, highlight = 5}, -- Blast Wave (Mage) 50%
-        [8056]  = {type = "snare", priority = 2, highlight = 5}, -- Frost Shock (Shaman) 50%
-        [3600]  = {type = "snare", priority = 2, highlight = 5}, -- Earthbind (Shaman totem) 50%
-        [8034]  = {type = "snare", priority = 2, highlight = 5}, -- Frostbrand Attack (Shaman) 50%
-        [13810] = {type = "snare", priority = 2, highlight = 5}, -- Frost Trap Aura (Hunter) 50%
-        [5116]  = {type = "snare", priority = 2, highlight = 5}, -- Concussive Shot (Hunter) 50%
-        [2974]  = {type = "snare", priority = 2, highlight = 5}, -- Wing Clip (Hunter) 50%
-        [3409]  = {type = "snare", priority = 2, highlight = 5}, -- Crippling Poison (Rogue) 50%
-        [48156] = {type = "snare", priority = 2, highlight = 5}, -- Mind Flay (Priest) 50%
-        [55666] = {type = "snare", priority = 2, highlight = 5}, -- Desecration (DK) 50%
-        [58179] = {type = "snare", priority = 2, highlight = 5}, -- Infected Wounds (Druid) 50% at rank 3
-        [50436] = {type = "snare", priority = 2, highlight = 5}, -- Icy Clutch (DK Chilblains) 50%
+        [8056] = {type = "snare", priority = 3, highlight = 5}, -- Frost Shock
+        [11113] = {type = "snare", priority = 3}, -- Blast Wave
+        [35101] = {type = "snare", priority = 3, highlight = 5}, -- Concussive Barrage
+        [47610] = {type = "snare", priority = 3, highlight = 5}, -- Frostfire Bolt
+        [55666] = {type = "snare", priority = 3, highlight = 5}, -- Desecration
+        [58179] = {type = "snare", priority = 3, highlight = 5}, -- Infected Wounds
 
-        -- Equal to Hamstring (50%) -- procs, dazes and glyphs
-        [35101] = {type = "snare", priority = 3, highlight = 5}, -- Concussive Barrage (Hunter) 50%
-        [61394] = {type = "snare", priority = 3, highlight = 5}, -- Glyph of Freezing Trap (Hunter) 50%
-        [51585] = {type = "snare", priority = 3, highlight = 5}, -- Deadly Throw (Rogue) 50%
-        [51693] = {type = "snare", priority = 3, highlight = 5}, -- Waylay (Rogue) 50%
-        [31125] = {type = "snare", priority = 3, highlight = 5}, -- Blade Twisting (Rogue daze) 50%
-        [61391] = {type = "snare", priority = 3, highlight = 5}, -- Typhoon (Druid daze) 50%
-        [58617] = {type = "snare", priority = 3, highlight = 5}, -- Glyph of Heart Strike (DK) 50%
-        [48827] = {type = "snare", priority = 3, highlight = 5}, -- Avenger's Shield (Paladin)
-        [18118] = {type = "snare", priority = 3, highlight = 5}, -- Aftermath (Warlock daze)
-        [50259] = {type = "snare", priority = 3, highlight = 5}, -- Dazed 50%
+        [3409] = {type = "snare", priority = 4, highlight = 5}, -- Crippling Poison
+        [3600] = {type = "snare", priority = 4, highlight = 5}, -- Earthbind
+        [5116] = {type = "snare", priority = 4, highlight = 5}, -- Concussive Shot
+        [6136] = {type = "snare", priority = 4, highlight = 5}, -- Chilled
+        [8034] = {type = "snare", priority = 4, highlight = 5}, -- Frostbrand Attack
+        [31125] = {type = "snare", priority = 4, highlight = 5}, -- Blade Twisting
+        [50259] = {type = "snare", priority = 4, highlight = 5}, -- Dazed
+        [51585] = {type = "snare", priority = 4, highlight = 5}, -- Deadly Throw
+        [58617] = {type = "snare", priority = 4, highlight = 5}, -- Glyph of Heart Strike
 
-        -- Weaker than Hamstring -- yours overrides these, still worth casting
-        [116]   = {type = "snare", priority = 4, highlight = 6}, -- Frostbolt (Mage) 40%, 50% with Permafrost
-        [47610] = {type = "snare", priority = 4, highlight = 6}, -- Frostfire Bolt (Mage) 40%
-        [18223] = {type = "snare", priority = 4, highlight = 6}, -- Curse of Exhaustion (Warlock) 30%
-        [6136]  = {type = "snare", priority = 5, highlight = 6}, -- Chilled (Frost Armor) 30%
-        [7321]  = {type = "snare", priority = 5, highlight = 6}, -- Chilled (Ice Armor) 30%
+        [120] = {type = "snare", priority = 5, highlight = 5}, -- Cone of Cold
+        [48156] = {type = "snare", priority = 5, highlight = 5}, -- Mind Flay
+        [50436] = {type = "snare", priority = 5, highlight = 5}, -- Icy Clutch
+        [51693] = {type = "snare", priority = 5, highlight = 5}, -- Waylay
+        [61394] = {type = "snare", priority = 5, highlight = 5}, -- Glyph of Freezing Trap
+
+        [2974] = {type = "snare", priority = 6, highlight = 5}, -- Wing Clip
 
         -- OTHER DEBUFFS
         [47486] = {type = "other", priority = 1, highlight = 3}, -- Mortal Strike
@@ -378,38 +361,286 @@ FP.PriorityAuraData = {
         [1715] = {type = "other", priority = 3, highlight = 5}, -- Hamstring
     },
 }
-
--- ---------------------------------------------------------------------------
--- Rank-proof name keys
--- ---------------------------------------------------------------------------
--- 3.3.5a reports the aura's own rank-specific spell ID, so a table keyed on a
--- single rank silently misses every other one. [120] is Cone of Cold rank 1,
--- but a level 80 mage casts rank 8 and the aura arrives as a different ID, so
--- it never matched. Hamstring had the same problem: [1715] is rank 1, you cast
--- rank 3.
---
--- GetPriorityEntry already falls back to a string key, so resolve each spell's
--- localized name once at load and register that too. One name covers every
--- rank of that spell, and because the name comes from the client it works on
--- any locale rather than only on enUS.
-do
-    local spells = FP.PriorityAuraData.spells
-    local GetSpellInfo = GetSpellInfo
-
-    if spells and GetSpellInfo then
-        -- Sorted so the result does not depend on pairs() ordering when two
-        -- ranks of the same spell both have their own entry.
-        local ids = {}
-        for id in pairs(spells) do
-            if type(id) == "number" then ids[#ids + 1] = id end
-        end
-        table.sort(ids)
-
-        for i = 1, #ids do
-            local name = GetSpellInfo(ids[i])
-            if type(name) == "string" and name ~= "" and not spells[name] then
-                spells[name] = spells[ids[i]]
-            end
-        end
-    end
-end
+-- Additional factory rules and effects from the maintained profile.
+-- Applied after converting the original category priorities.
+FP.PriorityAuraData.factoryOverrides = {
+    [1499] = {
+        effect = {
+            color = { [1] = 0, [2] = 0.35, [3] = 1 },
+            kind = "outline",
+            size = 1,
+        },
+        group = "center",
+        highlight = false,
+        onlyMine = false,
+        priority = 19,
+    },
+    [3355] = {
+        effect = {
+            color = { [1] = 0, [2] = 0.35, [3] = 1 },
+            kind = "outline",
+            size = 1,
+        },
+        group = "center",
+        highlight = false,
+        onlyMine = false,
+        priority = 19,
+    },
+    [12323] = {
+        effect = {
+            color = { [1] = 0, [2] = 0.35, [3] = 1 },
+            kind = "outline",
+            size = 1,
+        },
+    },
+    [14308] = {
+        effect = {
+            color = { [1] = 0, [2] = 0.35, [3] = 1 },
+            kind = "outline",
+            size = 1,
+        },
+        group = "center",
+        highlight = false,
+        onlyMine = false,
+        priority = 19,
+    },
+    [14309] = {
+        effect = {
+            color = { [1] = 0, [2] = 0.35, [3] = 1 },
+            kind = "outline",
+            size = 1,
+        },
+        group = "center",
+        highlight = false,
+        onlyMine = false,
+        priority = 19,
+    },
+    [14310] = {
+        effect = {
+            color = { [1] = 0, [2] = 0.35, [3] = 1 },
+            kind = "outline",
+            size = 1,
+        },
+        group = "center",
+        highlight = false,
+        onlyMine = false,
+        priority = 19,
+    },
+    [14311] = {
+        effect = {
+            color = { [1] = 0, [2] = 0.35, [3] = 1 },
+            kind = "outline",
+            size = 1,
+        },
+        group = "center",
+        highlight = false,
+        onlyMine = false,
+        priority = 19,
+    },
+    [19263] = {
+        effect = {
+            color = { [1] = 1, [2] = 1, [3] = 1 },
+            kind = "outline",
+            size = 2.5,
+        },
+    },
+    [27753] = {
+        effect = {
+            color = { [1] = 0, [2] = 0.35, [3] = 1 },
+            kind = "outline",
+            size = 1,
+        },
+        group = "center",
+        highlight = false,
+        onlyMine = false,
+        priority = 19,
+    },
+    [31932] = {
+        effect = {
+            color = { [1] = 0, [2] = 0.35, [3] = 1 },
+            kind = "outline",
+            size = 1,
+        },
+        group = "center",
+        highlight = false,
+        onlyMine = false,
+        priority = 19,
+    },
+    [31933] = {
+        effect = {
+            color = { [1] = 0, [2] = 0.35, [3] = 1 },
+            kind = "outline",
+            size = 1,
+        },
+        group = "center",
+        highlight = false,
+        onlyMine = false,
+        priority = 19,
+    },
+    [31946] = {
+        effect = {
+            color = { [1] = 0, [2] = 0.35, [3] = 1 },
+            kind = "outline",
+            size = 1,
+        },
+        group = "center",
+        highlight = false,
+        onlyMine = false,
+        priority = 19,
+    },
+    [32419] = {
+        effect = {
+            color = { [1] = 0, [2] = 0.35, [3] = 1 },
+            kind = "outline",
+            size = 1,
+        },
+        group = "center",
+        highlight = false,
+        onlyMine = false,
+        priority = 19,
+    },
+    [37368] = {
+        effect = {
+            color = { [1] = 0, [2] = 0.35, [3] = 1 },
+            kind = "outline",
+            size = 1,
+        },
+        group = "center",
+        highlight = false,
+        onlyMine = false,
+        priority = 19,
+    },
+    [41085] = {
+        effect = {
+            color = { [1] = 0, [2] = 0.35, [3] = 1 },
+            kind = "outline",
+            size = 1,
+        },
+        group = "center",
+        highlight = false,
+        onlyMine = false,
+        priority = 19,
+    },
+    [43414] = {
+        effect = {
+            color = { [1] = 0, [2] = 0.35, [3] = 1 },
+            kind = "outline",
+            size = 1,
+        },
+        group = "center",
+        highlight = false,
+        onlyMine = false,
+        priority = 19,
+    },
+    [43415] = {
+        effect = {
+            color = { [1] = 0, [2] = 0.35, [3] = 1 },
+            kind = "outline",
+            size = 1,
+        },
+        group = "center",
+        highlight = false,
+        onlyMine = false,
+        priority = 19,
+    },
+    [43447] = {
+        effect = {
+            color = { [1] = 0, [2] = 0.35, [3] = 1 },
+            kind = "outline",
+            size = 1,
+        },
+        group = "center",
+        highlight = false,
+        onlyMine = false,
+        priority = 19,
+    },
+    [43448] = {
+        effect = {
+            color = { [1] = 0, [2] = 0.35, [3] = 1 },
+            kind = "outline",
+            size = 1,
+        },
+        group = "center",
+        highlight = false,
+        onlyMine = false,
+        priority = 19,
+    },
+    [44136] = {
+        effect = {
+            color = { [1] = 0, [2] = 0.35, [3] = 1 },
+            kind = "outline",
+            size = 1,
+        },
+        group = "center",
+        highlight = false,
+        onlyMine = false,
+        priority = 19,
+    },
+    [48707] = { group = "right" },
+    [55040] = {
+        effect = {
+            color = { [1] = 0, [2] = 0.35, [3] = 1 },
+            kind = "outline",
+            size = 1,
+        },
+        group = "center",
+        highlight = false,
+        onlyMine = false,
+        priority = 19,
+    },
+    [55041] = {
+        effect = {
+            color = { [1] = 0, [2] = 0.35, [3] = 1 },
+            kind = "outline",
+            size = 1,
+        },
+        group = "center",
+        highlight = false,
+        onlyMine = false,
+        priority = 19,
+    },
+    [56845] = {
+        effect = {
+            color = { [1] = 0, [2] = 0.35, [3] = 1 },
+            kind = "outline",
+            size = 1,
+        },
+        group = "center",
+        highlight = false,
+        onlyMine = false,
+        priority = 19,
+    },
+    [56877] = {
+        effect = {
+            color = { [1] = 0, [2] = 0.35, [3] = 1 },
+            kind = "outline",
+            size = 1,
+        },
+        group = "center",
+        highlight = false,
+        onlyMine = false,
+        priority = 19,
+    },
+    [57002] = {
+        effect = {
+            color = { [1] = 0, [2] = 0.35, [3] = 1 },
+            kind = "outline",
+            size = 1,
+        },
+        group = "center",
+        highlight = false,
+        onlyMine = false,
+        priority = 19,
+    },
+    [61394] = {
+        effect = {
+            color = { [1] = 0, [2] = 0.35, [3] = 1 },
+            kind = "outline",
+            size = 1,
+        },
+        group = "center",
+        highlight = false,
+        onlyMine = false,
+        priority = 19,
+    },
+}

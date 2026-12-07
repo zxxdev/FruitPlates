@@ -1,10 +1,10 @@
-local addonName, ns = ...
+local addonName = ...
 
 local FP = _G.FruitPlates or {}
 _G.FruitPlates = FP
 
 FP.name = addonName or "FruitPlates"
-FP.version = "0.9.8d-fork.1"
+FP.version = "1.0.0"
 FP.modules = FP.modules or {}
 FP.debug = false
 

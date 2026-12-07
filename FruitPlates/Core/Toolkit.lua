@@ -76,32 +76,13 @@ function FP:SafeSetCVar(cvar, value)
     if SetCVar then pcall(SetCVar, cvar, value) end
 end
 
--- Same visual result as WipeObject, but the object's own shown state is left
--- untouched. The nameplate highlight region is driven by the client as a
--- mouseover sensor: hiding it latches IsShown() to false until the cursor
--- leaves and re-enters a plate, which makes stacked plates unreadable. Alpha 0
--- makes it draw nothing while the client keeps Show/Hide live.
-function FP:MuteObject(object)
-    if not object then return end
-
-    if object.SetAlpha and (not object.GetAlpha or object:GetAlpha() ~= 0) then
-        object:SetAlpha(0)
-    end
-end
-
 function FP:WipeObject(object)
     if not object then return end
 
     -- Keep the original texture/text data on Blizzard regions.
     -- Some 3.3.5a nameplate libs still read those paths to identify plates,
     -- so we only hide native pieces instead of blanking them out.
-    -- Cached: WipeObject runs several times per plate per frame and a widget's
-    -- type cannot change, so this was a wasted C call on every one of them.
-    local objectType = object._fruitplatesObjectType
-    if objectType == nil then
-        objectType = (object.GetObjectType and object:GetObjectType()) or false
-        object._fruitplatesObjectType = objectType
-    end
+    local objectType = object.GetObjectType and object:GetObjectType()
 
     if object.SetAlpha and (not object.GetAlpha or object:GetAlpha() ~= 0) then
         object:SetAlpha(0)

@@ -74,29 +74,6 @@ local function TimeColor(seconds)
     return 1, 1, 1
 end
 
--- Every write to an icon's duration text and colour goes through these two.
--- The timer skips SetText when the text has not changed, which is only safe if
--- the remembered value is always what the font string really shows; with other
--- writers going around the memo (icon setup, clearing), a reused icon could
--- keep a stale number for up to a second.
-local function SetDurationText(icon, text)
-    local label = icon and icon.Duration
-    if not label then return end
-    if icon._fruitplatesDurationText ~= text then
-        icon._fruitplatesDurationText = text
-        label:SetText(text)
-    end
-end
-
-local function SetDurationColor(icon, r, g, b)
-    local label = icon and icon.Duration
-    if not label then return end
-    if icon._fruitplatesDurR ~= r or icon._fruitplatesDurG ~= g or icon._fruitplatesDurB ~= b then
-        icon._fruitplatesDurR, icon._fruitplatesDurG, icon._fruitplatesDurB = r, g, b
-        label:SetTextColor(r, g, b, 1)
-    end
-end
-
 local function IsNPCUnitType(unitType)
     return unitType == "ENEMY_NPC" or unitType == "FRIENDLY_NPC"
 end
@@ -122,32 +99,6 @@ end
 local function GetFriendlyUnitDB(db, unitType)
     local group = FriendlyUnitGroup(unitType)
     return group and db and db.units and db.units[group] or nil
-end
-
-local function GetPriorityEntry(name, spellID)
-    local data = FP.PriorityAuraData
-    if not data then return nil end
-    local spells = data.spells
-    if not spells then return nil end
-    if spellID and spells[spellID] then return spells[spellID] end
-    if name and spells[name] then return spells[name] end
-    return nil
-end
-
-local function IsAuraBlacklisted(db, name, spellID)
-    local blacklist = db and db.blacklist
-    if not blacklist then return false end
-
-    if spellID and blacklist.spells and blacklist.spells[spellID] then
-        return true
-    end
-
-    if name and blacklist.names then
-        local key = string.lower(tostring(name))
-        if blacklist.names[key] then return true end
-    end
-
-    return false
 end
 
 local function IsFriendlyAuraWhitelisted(db, name, spellID)
@@ -227,22 +178,19 @@ local function AddAuraRecord(records, pool, frame, unit, db, auraType, index)
     end
     if not name then return false end
 
-    if IsAuraBlacklisted(db, name, spellID) then return true end
+    if FP:IsEnemyAuraBlacklisted(db, spellID, name) then return true end
     duration = tonumber(duration) or 0
     expiration = tonumber(expiration) or 0
     if db.hidePermanent ~= false and duration == 0 then return true end
 
     local mine = caster == "player"
-    local priorityEntry = GetPriorityEntry(name, spellID)
+    local priorityEntry = FP.AuraRules[spellID]
 
-    if priorityEntry and priorityEntry.enable == false then return true end
+    if priorityEntry and (priorityEntry.group == "blacklist" or priorityEntry.group == "hidden") then return true end
     if priorityEntry and priorityEntry.onlyMine == true and not mine then return true end
-    if priorityEntry and priorityEntry.type == "other" and priorityEntry.onlyMine ~= false and not mine then return true end
 
-    -- Bottom row is for player-applied auras on the current target.
-    -- Center/left/right priority auras stay in their dedicated slots and do not duplicate below.
-    -- Unlisted player-applied auras can still appear as plain bottom-row records.
-    if not priorityEntry and not mine then return true end
+    -- Only personal, unassigned auras can fall through to the bottom row.
+    if not priorityEntry and (not mine or (db.manager and db.manager.autoMine == false)) then return true end
 
     local record = AcquireAuraRecord(records, pool)
     record.name = name
@@ -254,12 +202,11 @@ local function AddAuraRecord(records, pool, frame, unit, db, auraType, index)
     record.duration = duration
     record.expiration = expiration
     record.mine = mine
-    record.scale = 1
     record.index = index
-    record.priorityData = priorityEntry
-    record.priorityType = priorityEntry and priorityEntry.type or "other"
+    record.group = priorityEntry and priorityEntry.group or "bottom"
     record.priority = priorityEntry and (priorityEntry.priority or 100) or 200
     record.highlight = priorityEntry and priorityEntry.highlight or nil
+    record.effect = priorityEntry and priorityEntry.effect or (not priorityEntry and db.manager and db.manager.autoEffect)
 
     return true
 end
@@ -287,6 +234,7 @@ local function AddFriendlyAuraRecord(records, pool, frame, unit, db, auraType, i
     end
     if not name then return false end
 
+    if FP:IsFriendlyAuraBlacklisted(db, spellID, name) then return true end
     if not IsFriendlyAuraWhitelisted(db, name, spellID) then return true end
     duration = tonumber(duration) or 0
     expiration = tonumber(expiration) or 0
@@ -302,8 +250,10 @@ local function AddFriendlyAuraRecord(records, pool, frame, unit, db, auraType, i
     record.duration = duration
     record.expiration = expiration
     record.mine = caster == "player"
-    record.scale = 1
     record.index = index
+    local rule = FP:GetFriendlyAuraRule(db, spellID, name)
+    record.priority = rule and rule.priority or 9
+    record.effect = rule and rule.effect or nil
 
     return true
 end
@@ -311,8 +261,6 @@ end
 local function ScanFriendlyAuras(frame, unit, db, records, pool)
     RecycleAuraRecords(records, pool)
 
-    -- Friendly Buffs&Debuffs is whitelist-only. Keep the rule simple:
-    -- a friendly aura is shown only if the whitelist says it is allowed.
     local index = 1
     while AddFriendlyAuraRecord(records, pool, frame, unit, db, "HARMFUL", index) do
         index = index + 1
@@ -334,19 +282,13 @@ local function ConfigureIcon(icon, db)
 
     icon.Swipe:SetAllPoints(icon)
     icon.Swipe:SetTexture(swipePath)
-    icon._fruitplatesSwipeIndex = nil
     icon.Swipe:SetVertexColor(0, 0, 0, 1)
     icon.Swipe:Hide()
-
-    icon.Cooldown:SetAllPoints(icon)
-    icon.Cooldown:SetTexture([[Interface\Buttons\WHITE8x8]])
-    icon.Cooldown:SetVertexColor(0, 0, 0, 0.35)
-    icon.Cooldown:Hide()
 
     FP:CreateBorder(icon)
 
     icon.Duration:SetPoint("TOP", icon, "BOTTOM", 0, -1)
-    SetDurationColor(icon, 1, 1, 1)
+    icon.Duration:SetTextColor(1, 1, 1, 1)
 
     icon.Count:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", -1, 1)
     icon.Count:SetTextColor(0.20, 0.95, 0.70, 1)
@@ -359,18 +301,22 @@ local function ResetIconVisuals(icon)
     if FP.HideAuraGlow then FP:HideAuraGlow(icon) end
     icon.Icon:SetVertexColor(1, 1, 1, 1)
     if icon.Swipe then icon.Swipe:Hide() end
-    icon.Cooldown:Hide()
 
     local border = FP.media and FP.media.bordercolor or {0, 0, 0, 1}
     FP:SetBorderColor(icon, border[1] or 0, border[2] or 0, border[3] or 0, border[4] or 1)
+    if icon.customOutline then icon.customOutline:Hide() end
+end
+
+local function AuraOption(db, slot, key)
+    if slot and slot[key]~=nil then return slot[key]~=false end
+    return db[key]~=false
 end
 
 local function UpdateAuraSwipe(icon, remaining, db)
     if not icon or not icon.Swipe then return end
 
-    if not db or db.showSwipe == false or not icon.duration or icon.duration <= 0 or not remaining or remaining <= 0 then
-        -- Called every frame now, so do not re-hide what is already hidden.
-        if icon.Swipe:IsShown() then icon.Swipe:Hide() end
+    if not db or not AuraOption(db,icon._fruitplatesAuraSlot,"showSwipe") or not icon.duration or icon.duration <= 0 or not remaining or remaining <= 0 then
+        icon.Swipe:Hide()
         return
     end
 
@@ -379,50 +325,29 @@ local function UpdateAuraSwipe(icon, remaining, db)
 
     -- 8x8 swipe spritesheet. Higher remaining time uses later frames;
     -- horizontal coords are flipped so the sweep matches the bundled texture.
+    if db.swipeDirection == "REVERSE" then progress = 1 - progress end
     local frameIndex = math.floor(progress * 63)
-
-    -- Runs every frame now (see IconOnUpdate), so only call into the client
-    -- when the sprite frame actually changes: at most 64 times per aura.
     if icon._fruitplatesSwipeIndex ~= frameIndex then
-        icon._fruitplatesSwipeIndex = frameIndex
         local row = math.floor(frameIndex / 8)
         local col = frameIndex - row * 8
-
-        local l = col / 8
-        local r = (col + 1) / 8
-        local t = row / 8
-        local b = (row + 1) / 8
-
-        icon.Swipe:SetTexCoord(r, l, t, b)
+        icon.Swipe:SetTexCoord((col + 1) / 8, col / 8, row / 8, (row + 1) / 8)
+        icon._fruitplatesSwipeIndex = frameIndex
     end
-
     local alpha = tonumber(db.swipeAlpha) or 0.55
     if icon._fruitplatesSwipeAlpha ~= alpha then
-        icon._fruitplatesSwipeAlpha = alpha
         icon.Swipe:SetAlpha(alpha)
+        icon._fruitplatesSwipeAlpha = alpha
     end
-
-    if not icon.Swipe:IsShown() then icon.Swipe:Show() end
+    icon.Swipe:Show()
 end
 
 local function IconOnUpdate(self, elapsed)
     if not self.expiration or self.expiration <= 0 then return end
-
-    -- The swipe used to share the text's 0.07s throttle, so it animated at
-    -- 14 frames a second. Its spritesheet has 64 steps: a 2-second stun needs
-    -- 32 of them a second, so short crowd control visibly stuttered. The swipe
-    -- now follows every frame; UpdateAuraSwipe only calls the client when the
-    -- sprite changes. Text and expiry keep the cheaper cadence.
-    local remaining = self.expiration - GetTime()
-    local db = self._fruitplatesAuraDB or NP.db and NP.db.auras or {}
-    if remaining > 0 then
-        UpdateAuraSwipe(self, remaining, db)
-    end
-
     self.elapsed = (self.elapsed or 0) + elapsed
     if self.elapsed < 0.07 then return end
     self.elapsed = 0
 
+    local remaining = self.expiration - GetTime()
     if remaining <= 0 then
         self:Hide()
         local container = self:GetParent()
@@ -432,34 +357,26 @@ local function IconOnUpdate(self, elapsed)
         return
     end
 
-    if db.showDuration ~= false and self.Duration then
-        -- SetText re-shapes the font string, which is far more expensive than
-        -- the comparison. Without decimals the text is identical for a whole
-        -- second, so this used to re-shape it fourteen times per icon for no
-        -- change at all.
-        SetDurationText(self, FormatTime(remaining, db.showDecimals ~= false))
+    local db = self._fruitplatesAuraDB or NP.db and NP.db.auras or {}
+    UpdateAuraSwipe(self, remaining, db)
+
+    if AuraOption(db,self._fruitplatesAuraSlot,"showDuration") and self.Duration then
+        self.Duration:SetText(FormatTime(remaining, db.showDecimals ~= false))
         if db.colorTransition ~= false then
-            SetDurationColor(self, TimeColor(remaining))
+            self.Duration:SetTextColor(TimeColor(remaining))
         end
     end
 end
-
--- Exposed for /fp cpu, which needs the exact function object the client runs.
-FP.ProfileTargets = FP.ProfileTargets or {}
-FP.ProfileTargets.auraTimers = IconOnUpdate
 
 local function ConstructIcon(parent)
     local icon = CreateFrame("Frame", nil, parent)
     icon.Icon = icon:CreateTexture(nil, "ARTWORK")
     icon.Swipe = icon:CreateTexture(nil, "OVERLAY")
-    icon.Cooldown = icon:CreateTexture(nil, "OVERLAY")
-    -- Duration should win over stack count if the texts overlap.
-    -- In arena, the remaining time is usually the more important read.
+    -- Keep duration legible when it overlaps the stack count.
     icon.Count = icon:CreateFontString(nil, "ARTWORK")
     icon.Duration = icon:CreateFontString(nil, "OVERLAY")
 
-    -- 3.3.5 can throw "Font not set" if SetText runs before SetFont.
-    -- Give aura texts a safe font now; later updates can resize it normally.
+    -- On 3.3.5a even clearing text requires a font.
     FP:FontTemplate(icon.Duration, nil, 10, "OUTLINE")
     FP:FontTemplate(icon.Count, nil, 10, "OUTLINE")
     icon._fruitplatesDurationFontKey = "10|OUTLINE"
@@ -476,11 +393,11 @@ local function ConstructIcon(parent)
         self.expiration = nil
         self.duration = nil
         self.elapsed = nil
-        SetDurationText(self, "")
+        self.Duration:SetText("")
         self.Count:SetText("")
         self._fruitplatesAuraDB = nil
+        self._fruitplatesAuraSlot = nil
         if self.Swipe then self.Swipe:Hide() end
-        self.Cooldown:Hide()
     end)
     icon:Hide()
     return icon
@@ -489,13 +406,16 @@ end
 function NP:Construct_Auras(frame)
     local auras = CreateFrame("Frame", nil, frame)
     auras.Owner = frame
-    auras.icons = {}
     auras.priorityRightIcons = {}
     auras.priorityBottomIcons = {}
     auras.friendlyIcons = {}
     auras.records = {}
     auras.recordPool = {}
     auras.priorityRightRecords = {}
+    auras.priorityCenterRecords = {}
+    auras.priorityLeftRecords = {}
+    auras.priorityCenterIcons = {}
+    auras.priorityLeftIcons = {}
     auras.priorityOther = {}
     auras:SetWidth(1)
     auras:SetHeight(1)
@@ -504,6 +424,7 @@ function NP:Construct_Auras(frame)
 end
 
 function NP:Configure_Auras(frame)
+    if frame and frame.isTotemPlate then return end
     if not frame or not frame.Auras then return end
 
     local db
@@ -537,8 +458,6 @@ function NP:Configure_Auras(frame)
         if auras.SetFrameLevel then auras:SetFrameLevel(auraLevel) end
         auras._fruitplatesAnchor = "PRIORITY"
         auras._fruitplatesParent = parent
-        auras._fruitplatesX = nil
-        auras._fruitplatesY = nil
         auras._fruitplatesLevel = auraLevel
     end
 end
@@ -575,46 +494,10 @@ function NP:GetAuraUnit(frame)
     return nil
 end
 
-function NP:Clear_Auras(frame)
-    local auras = frame and frame.Auras
-    if not auras then return end
-
-    for i = 1, #auras.icons do
-        auras.icons[i]:Hide()
-    end
-    if auras.priorityCenter then auras.priorityCenter:Hide() end
-    if auras.priorityLeft then auras.priorityLeft:Hide() end
-    for i = 1, #(auras.priorityRightIcons or {}) do
-        auras.priorityRightIcons[i]:Hide()
-    end
-    for i = 1, #auras.priorityBottomIcons do
-        auras.priorityBottomIcons[i]:Hide()
-    end
-    for i = 1, #auras.friendlyIcons do
-        auras.friendlyIcons[i]:Hide()
-    end
-    if auras.records then RecycleAuraRecords(auras.records, auras.recordPool) end
-    if auras.priorityRightRecords then ClearTable(auras.priorityRightRecords) end
-    if auras.priorityOther then ClearTable(auras.priorityOther) end
-    auras._fruitplatesAuraUnit = nil
-    auras._fruitplatesAuraUnitType = nil
-    auras._fruitplatesTestMode = nil
-    auras._fruitplatesTestEnd = nil
-    auras._fruitplatesFriendlyTestMode = nil
-    auras._fruitplatesFriendlyTestEnd = nil
-    auras:Hide()
-end
-
-local function HideLegacyAuraIcons(auras)
-    for i = 1, #auras.icons do
-        auras.icons[i]:Hide()
-    end
-end
-
 local function HidePriorityAuraIcons(auras)
-    if auras.priorityCenter then auras.priorityCenter:Hide() end
-    if auras.priorityLeft then auras.priorityLeft:Hide() end
-    for i = 1, #(auras.priorityRightIcons or {}) do
+    for _, icon in ipairs(auras.priorityCenterIcons) do icon:Hide() end
+    for _, icon in ipairs(auras.priorityLeftIcons) do icon:Hide() end
+    for i = 1, #auras.priorityRightIcons do
         auras.priorityRightIcons[i]:Hide()
     end
     for i = 1, #auras.priorityBottomIcons do
@@ -626,6 +509,26 @@ local function HideFriendlyAuraIcons(auras)
     for i = 1, #auras.friendlyIcons do
         auras.friendlyIcons[i]:Hide()
     end
+end
+
+function NP:Clear_Auras(frame)
+    local auras = frame and frame.Auras
+    if not auras then return end
+
+    HidePriorityAuraIcons(auras)
+    HideFriendlyAuraIcons(auras)
+    if auras.records then RecycleAuraRecords(auras.records, auras.recordPool) end
+    if auras.priorityRightRecords then ClearTable(auras.priorityRightRecords) end
+    ClearTable(auras.priorityCenterRecords)
+    ClearTable(auras.priorityLeftRecords)
+    if auras.priorityOther then ClearTable(auras.priorityOther) end
+    auras._fruitplatesAuraUnit = nil
+    auras._fruitplatesAuraUnitType = nil
+    auras._fruitplatesTestMode = nil
+    auras._fruitplatesTestEnd = nil
+    auras._fruitplatesFriendlyTestMode = nil
+    auras._fruitplatesFriendlyTestEnd = nil
+    auras:Hide()
 end
 
 local function AddTestAuraRecord(records, pool, spellID, icon, auraType, priorityType, priority, highlight, duration, count)
@@ -645,7 +548,6 @@ local function AddTestAuraRecord(records, pool, spellID, icon, auraType, priorit
     record.priority = priority or 1
     record.highlight = highlight
     record.index = spellID or 0
-    record.scale = 1
 end
 
 local function BuildAuraTestRecords(auras)
@@ -716,46 +618,21 @@ function NP:RegisterInterruptLockout(destGUID, destName, spellID, spellName)
 end
 
 function NP:GetActiveInterruptLockout(unit)
-    if not unit or not UnitExists(unit) then return nil end
-    local now = GetTime()
-
-    self.AuraLockouts = self.AuraLockouts or {}
-    self.AuraLockoutsByName = self.AuraLockoutsByName or {}
-
-    local guid = NormalizeGUID(UnitGUID(unit))
-    local name = NormalizeName(UnitName(unit))
-    local info = guid and self.AuraLockouts[guid] or nil
-    if not info and name then info = self.AuraLockoutsByName[name] end
-    if not info then return nil end
-
-    if not info.expiration or info.expiration <= now then
-        if guid then self.AuraLockouts[guid] = nil end
-        if name then self.AuraLockoutsByName[name] = nil end
+    if not self.AuraLockouts or not unit or not UnitExists(unit) then return nil end
+    local info = self:FindInterruptRecord(self.AuraLockouts, self.AuraLockoutsByName, UnitGUID(unit), UnitName(unit))
+    if info and info.expiration <= GetTime() then
+        self:ForgetInterruptRecord(self.AuraLockouts, self.AuraLockoutsByName, info)
         return nil
     end
-
     return info
 end
 
 function NP:ClearInterruptLockout(unit)
-    if not unit or not UnitExists(unit) then return false end
-    if not self.AuraLockouts and not self.AuraLockoutsByName then return false end
-
-    local guid = NormalizeGUID(UnitGUID(unit))
-    local name = NormalizeName(UnitName(unit))
-    local cleared = false
-
-    if guid and self.AuraLockouts and self.AuraLockouts[guid] then
-        self.AuraLockouts[guid] = nil
-        cleared = true
-    end
-
-    if name and self.AuraLockoutsByName and self.AuraLockoutsByName[name] then
-        self.AuraLockoutsByName[name] = nil
-        cleared = true
-    end
-
-    return cleared
+    if not self.AuraLockouts or not unit or not UnitExists(unit) then return false end
+    local info = self:FindInterruptRecord(self.AuraLockouts, self.AuraLockoutsByName, UnitGUID(unit), UnitName(unit))
+    if not info then return false end
+    self:ForgetInterruptRecord(self.AuraLockouts, self.AuraLockoutsByName, info)
+    return true
 end
 
 local function AddLockoutRecord(records, pool, info)
@@ -773,10 +650,10 @@ local function AddLockoutRecord(records, pool, info)
     record.mine = false
     record.type = "HARMFUL"
     record.priorityType = "lockout"
+    record.group = "left"
     record.priority = 1
     record.highlight = 3
     record.index = info.spellID or 0
-    record.scale = 1
     record.syntheticLockout = true
     return true
 end
@@ -787,39 +664,8 @@ local function GetPrioritySlotDB(db, key)
     return slot
 end
 
-local function BetterAura(current, candidate)
-    if not candidate then return current end
-    if not current then return candidate end
-
-    local data = FP.PriorityAuraData or {}
-    local priorities = data.typePriority or {}
-    local currentType = priorities[current.priorityType] or 0
-    local candidateType = priorities[candidate.priorityType] or 0
-    if candidateType ~= currentType then
-        return candidateType > currentType and candidate or current
-    end
-
-    local currentSpell = tonumber(current.priority) or 100
-    local candidateSpell = tonumber(candidate.priority) or 100
-    if candidateSpell ~= currentSpell then
-        return candidateSpell < currentSpell and candidate or current
-    end
-
-    local currentExpiration = current.expiration and current.expiration > 0 and current.expiration or 5000000
-    local candidateExpiration = candidate.expiration and candidate.expiration > 0 and candidate.expiration or 5000000
-    if candidateExpiration ~= currentExpiration then
-        return candidateExpiration < currentExpiration and candidate or current
-    end
-
-    return (candidate.index or 0) < (current.index or 0) and candidate or current
-end
-
 local function SortPriorityAuras(a, b)
-    local data = FP.PriorityAuraData or {}
-    local priorities = data.typePriority or {}
-    local at = priorities[a.priorityType] or 0
-    local bt = priorities[b.priorityType] or 0
-    if at ~= bt then return at > bt end
+    if (a.syntheticLockout==true) ~= (b.syntheticLockout==true) then return a.syntheticLockout==true end
     if (a.priority or 100) ~= (b.priority or 100) then return (a.priority or 100) < (b.priority or 100) end
     local ae = a.expiration and a.expiration > 0 and a.expiration or 5000000
     local be = b.expiration and b.expiration > 0 and b.expiration or 5000000
@@ -828,34 +674,25 @@ local function SortPriorityAuras(a, b)
 end
 
 local function SelectPriorityAuras(records, auras)
-    local data = FP.PriorityAuraData or {}
-    local centerTypes = data.centerTypes or {}
-    local leftTypes = data.leftTypes or {}
-    local rightTypes = data.rightTypes or {}
-    local otherTypes = data.otherTypes or {}
-    local right = auras.priorityRightRecords or {}
-    local other = auras.priorityOther
-    ClearTable(right)
-    ClearTable(other)
-
-    local center, left
+    local center, left, right, bottom = auras.priorityCenterRecords, auras.priorityLeftRecords, auras.priorityRightRecords, auras.priorityOther
+    ClearTable(center); ClearTable(left); ClearTable(right); ClearTable(bottom)
     for i = 1, #records do
         local record = records[i]
-        local auraType = record.priorityType
-        if centerTypes[auraType] then
-            center = BetterAura(center, record)
-        elseif leftTypes[auraType] then
-            left = BetterAura(left, record)
-        elseif rightTypes[auraType] then
-            right[#right + 1] = record
-        elseif otherTypes[auraType] then
-            other[#other + 1] = record
+        local group = record.group
+        if not group then -- Existing test records are synthetic.
+            local rule = FP.AuraRules and FP.AuraRules[record.spellID]
+            if record.priorityType == "lockout" then group="left"; record.priority=1
+            elseif rule then group=rule.group; record.priority=rule.priority; record.highlight=rule.highlight; record.effect=rule.effect
+            else group="bottom" end
         end
+        local list = group=="center" and center or group=="left" and left or group=="right" and right or group=="bottom" and bottom
+        if list then list[#list+1]=record end
     end
-
-    table.sort(right, SortPriorityAuras)
-    table.sort(other, SortPriorityAuras)
-    return center, left, right, other
+    if #center > 1 then table.sort(center,SortPriorityAuras) end
+    if #left > 1 then table.sort(left,SortPriorityAuras) end
+    if #right > 1 then table.sort(right,SortPriorityAuras) end
+    if #bottom > 1 then table.sort(bottom,SortPriorityAuras) end
+    return center,left,right,bottom
 end
 
 local function ApplyIconFont(icon, objectKey, cacheKey, size, flags)
@@ -873,7 +710,7 @@ local function ConfigurePriorityText(icon, slotDB, db)
     ApplyIconFont(icon, "Count", "_fruitplatesStackFontKey", slotDB.stackSize or db.stackSize or 10, "OUTLINE")
     icon.Duration:ClearAllPoints()
     icon.Duration:SetPoint(slotDB.textAnchor or "CENTER", icon, slotDB.textAnchor or "CENTER", tonumber(slotDB.textX) or 0, tonumber(slotDB.textY) or 0)
-    SetDurationColor(icon, 1, 1, 1)
+    icon.Duration:SetTextColor(1, 1, 1, 1)
     icon.Count:ClearAllPoints()
     icon.Count:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", -1, 1)
 end
@@ -885,33 +722,25 @@ local function ApplyRecordToIcon(icon, record, db, size, slotDB)
     icon:SetHeight(size)
     icon.Icon:SetTexture(record.icon)
 
-    if slotDB then
-        ConfigurePriorityText(icon, slotDB, db)
-    else
-        ApplyIconFont(icon, "Duration", "_fruitplatesDurationFontKey", db.durationSize or 10, "OUTLINE")
-        ApplyIconFont(icon, "Count", "_fruitplatesStackFontKey", db.stackSize or 10, "OUTLINE")
-        icon.Duration:ClearAllPoints()
-        icon.Duration:SetPoint("TOP", icon, "BOTTOM", 0, -1)
-        icon.Count:ClearAllPoints()
-        icon.Count:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", -1, 1)
-    end
+    ConfigurePriorityText(icon, slotDB, db)
 
-    SetDurationText(icon, "")
+    icon.Duration:SetText("")
     icon.Count:SetText("")
     icon.type = record.type
     icon.duration = record.duration
     icon.expiration = record.expiration
     icon.elapsed = 1
     icon._fruitplatesAuraDB = db
+    icon._fruitplatesAuraSlot = slotDB
 
-    if db.showDuration ~= false and record.expiration and record.expiration > 0 then
+    if AuraOption(db,slotDB,"showDuration") and record.expiration and record.expiration > 0 then
         local remaining = record.expiration - GetTime()
         if remaining > 0 then
-            SetDurationText(icon, FormatTime(remaining, db.showDecimals ~= false))
-            if db.colorTransition ~= false then SetDurationColor(icon, TimeColor(remaining)) end
+            icon.Duration:SetText(FormatTime(remaining, db.showDecimals ~= false))
+            if db.colorTransition ~= false then icon.Duration:SetTextColor(TimeColor(remaining)) end
         end
     end
-    if db.showStacks ~= false and record.count and record.count > 1 then
+    if AuraOption(db,slotDB,"showStacks") and record.count and record.count > 1 then
         icon.Count:SetText(tostring(record.count))
     end
 
@@ -922,7 +751,27 @@ local function ApplyRecordToIcon(icon, record, db, size, slotDB)
     end
 end
 
-local function ApplyPriorityHighlight(icon, highlight, db)
+local function ApplyPriorityHighlight(icon, highlight, db, effect)
+    if effect then
+        local c = effect.color or {1,1,1}
+        local size = math.max(.1,math.min(2.5,tonumber(effect.size) or 1))
+        if effect.kind=="glow" then
+            FP:ShowAuraGlow(icon, 1, c, size)
+        elseif effect.kind=="outline" then
+            if not icon.customOutline then
+                icon.customOutline=CreateFrame("Frame",nil,icon)
+                icon.customOutline:SetFrameLevel(icon:GetFrameLevel()+1)
+            end
+            local f=icon.customOutline
+            if f._size~=size then
+                f._size=size
+                f:ClearAllPoints(); f:SetPoint("TOPLEFT",icon,"TOPLEFT",-size,size); f:SetPoint("BOTTOMRIGHT",icon,"BOTTOMRIGHT",size,-size)
+                f:SetBackdrop({edgeFile=[[Interface\Buttons\WHITE8x8]],edgeSize=size})
+            end
+            f:SetBackdropBorderColor(c[1],c[2],c[3],c[4] or 1); f:Show()
+        end
+        return
+    end
     if not highlight then return end
 
     if (highlight == 1 or highlight == 2) and db.priority and db.priority.useGlow ~= false and FP.ShowAuraGlow then
@@ -939,123 +788,39 @@ local function ApplyPriorityHighlight(icon, highlight, db)
         color = {1, 0.60, 0, 1}
     elseif highlight == 5 then
         color = {0, 0.35, 1, 1}
-    elseif highlight == 6 then
-        -- Weaker snare: a washed-out version of the blue used for full ones, so
-        -- it reads as "same family, less severe" at a glance.
-        color = {0.35, 0.75, 0.85, 1}
     end
     if color then FP:SetBorderColor(icon, color[1], color[2], color[3], color[4]) end
 end
 
-local function GetPriorityIcon(auras, key)
-    if key == "center" then
-        if not auras.priorityCenter then auras.priorityCenter = ConstructIcon(auras) end
-        return auras.priorityCenter
-    elseif key == "left" then
-        if not auras.priorityLeft then auras.priorityLeft = ConstructIcon(auras) end
-        return auras.priorityLeft
+local function RenderGroup(auras, parent, records, db, key, icons)
+    local slot=GetPrioritySlotDB(db,key)
+    local maxIcons=math.max(1,math.min(10,math.floor(tonumber(slot.maxIcons) or (key=="bottom" and 6 or key=="right" and 2 or 1))))
+    local shown=slot.enable~=false and math.min(#records,maxIcons) or 0
+    local size,spacing=tonumber(slot.size) or 20,tonumber(slot.spacing) or 2
+    local x,y=tonumber(slot.xOffset) or 0,tonumber(slot.yOffset) or 0
+    local growth=slot.growth or (key=="left" and "LEFT" or key=="right" and "RIGHT" or "CENTER")
+    local anchor=key=="left" and "RIGHT" or key=="right" and "LEFT" or "CENTER"
+    local relative=key=="left" and "LEFT" or key=="right" and "RIGHT" or "TOP"
+    for i=1,shown do
+        local icon=icons[i]
+        if not icon then icon=ConstructIcon(auras); icons[i]=icon end
+        local record=records[i]
+        ApplyRecordToIcon(icon,record,db,size,slot)
+        ApplyPriorityHighlight(icon,record.highlight,db,record.effect)
+        local dx,dy=0,0
+        local step=(i-1)*(size+spacing)
+        if growth=="LEFT" then dx=-step elseif growth=="RIGHT" then dx=step
+        elseif growth=="UP" then dy=step elseif growth=="DOWN" then dy=-step
+        else dx=(i-(shown+1)/2)*(size+spacing) end
+        icon:ClearAllPoints(); icon:SetPoint(anchor,parent,relative,x+dx,y+dy); icon:Show()
     end
-end
-
-local function RenderPrioritySlot(auras, parent, key, record, db)
-    local slotDB = GetPrioritySlotDB(db, key)
-    local icon = GetPriorityIcon(auras, key)
-    if not icon then return false end
-    if slotDB.enable == false or not record then
-        icon:Hide()
-        return false
-    end
-
-    local size = tonumber(slotDB.size) or (key == "center" and 30 or 20)
-    ApplyRecordToIcon(icon, record, db, size, slotDB)
-    ApplyPriorityHighlight(icon, record.highlight, db)
-
-    icon:ClearAllPoints()
-    if key == "left" then
-        icon:SetPoint("RIGHT", parent, "LEFT", tonumber(slotDB.xOffset) or -5, tonumber(slotDB.yOffset) or 0)
-    else
-        icon:SetPoint("CENTER", parent, "TOP", tonumber(slotDB.xOffset) or 0, tonumber(slotDB.yOffset) or 55)
-    end
-    icon:Show()
-    return true
-end
-
-local function RenderPriorityRightIcons(auras, parent, records, db)
-    local slotDB = GetPrioritySlotDB(db, "right")
-    if slotDB.enable == false or not records or #records == 0 then
-        for i = 1, #(auras.priorityRightIcons or {}) do auras.priorityRightIcons[i]:Hide() end
-        return 0
-    end
-
-    local maxIcons = tonumber(slotDB.maxIcons) or 4
-    if maxIcons < 1 then maxIcons = 1 end
-    if maxIcons > 4 then maxIcons = 4 end
-
-    local size = tonumber(slotDB.size) or 20
-    local spacing = tonumber(slotDB.spacing) or 2
-    local shown = math.min(#records, maxIcons)
-    local x = tonumber(slotDB.xOffset) or 25
-    local y = tonumber(slotDB.yOffset) or 0
-
-    for i = 1, shown do
-        local icon = auras.priorityRightIcons[i]
-        if not icon then
-            icon = ConstructIcon(auras)
-            auras.priorityRightIcons[i] = icon
-        end
-
-        local record = records[i]
-        ApplyRecordToIcon(icon, record, db, size, slotDB)
-        ApplyPriorityHighlight(icon, record.highlight, db)
-        icon:ClearAllPoints()
-        icon:SetPoint("LEFT", parent, "RIGHT", x + (i - 1) * (size + spacing), y)
-        icon:Show()
-    end
-
-    for i = shown + 1, #auras.priorityRightIcons do
-        auras.priorityRightIcons[i]:Hide()
-    end
-
-    return shown
-end
-
-local function RenderPriorityBottomRow(auras, parent, records, db)
-    local slotDB = GetPrioritySlotDB(db, "bottom")
-    if slotDB.enable == false then
-        for i = 1, #auras.priorityBottomIcons do auras.priorityBottomIcons[i]:Hide() end
-        return 0
-    end
-
-    local maxIcons = tonumber(slotDB.maxIcons) or 6
-    local size = tonumber(slotDB.size) or 20
-    local spacing = tonumber(slotDB.spacing) or 2
-    local shown = math.min(#records, maxIcons)
-    local totalWidth = shown > 0 and (shown * size + (shown - 1) * spacing) or 0
-    local startX = -totalWidth / 2
-
-    for i = 1, shown do
-        local icon = auras.priorityBottomIcons[i]
-        if not icon then
-            icon = ConstructIcon(auras)
-            auras.priorityBottomIcons[i] = icon
-        end
-
-        local record = records[i]
-        ApplyRecordToIcon(icon, record, db, size, slotDB)
-        ApplyPriorityHighlight(icon, record.highlight, db)
-        icon:ClearAllPoints()
-        icon:SetPoint("CENTER", parent, "TOP", startX + (i - 0.5) * size + (i - 1) * spacing + (tonumber(slotDB.xOffset) or 0), tonumber(slotDB.yOffset) or 24)
-        icon:Show()
-    end
-
-    for i = shown + 1, #auras.priorityBottomIcons do
-        auras.priorityBottomIcons[i]:Hide()
-    end
-
+    for i=shown+1,#icons do icons[i]:Hide() end
     return shown
 end
 
 local function SortFriendlyAuras(a, b)
+    local ap,bp = a.priority or 9,b.priority or 9
+    if ap ~= bp then return ap < bp end
     local ae = a.expiration and a.expiration > 0 and a.expiration or 5000000
     local be = b.expiration and b.expiration > 0 and b.expiration or 5000000
     if ae ~= be then return ae < be end
@@ -1069,14 +834,13 @@ local function RenderFriendlyRow(auras, parent, records, db)
         return 0
     end
 
-    table.sort(records, SortFriendlyAuras)
+    if #records > 1 then table.sort(records, SortFriendlyAuras) end
 
     local maxIcons = tonumber(row.maxIcons) or 6
     local size = tonumber(row.size) or 30
     local spacing = tonumber(row.spacing) or 2
     local shown = math.min(#records, maxIcons)
-    local totalWidth = shown > 0 and (shown * size + (shown - 1) * spacing) or 0
-    local startX = -totalWidth / 2
+    local growth = row.growth or "CENTER"
 
     for i = 1, shown do
         local icon = auras.friendlyIcons[i]
@@ -1086,8 +850,14 @@ local function RenderFriendlyRow(auras, parent, records, db)
         end
 
         ApplyRecordToIcon(icon, records[i], db, size, row)
+        ApplyPriorityHighlight(icon, nil, db, records[i].effect)
+        local dx,dy = 0,0
+        local step = (i-1)*(size+spacing)
+        if growth=="LEFT" then dx=-step elseif growth=="RIGHT" then dx=step
+        elseif growth=="UP" then dy=step elseif growth=="DOWN" then dy=-step
+        else dx=(i-(shown+1)/2)*(size+spacing) end
         icon:ClearAllPoints()
-        icon:SetPoint("CENTER", parent, "TOP", startX + (i - 0.5) * size + (i - 1) * spacing + (tonumber(row.xOffset) or 0), tonumber(row.yOffset) or 18)
+        icon:SetPoint("CENTER", parent, "TOP", dx + (tonumber(row.xOffset) or 0), dy + (tonumber(row.yOffset) or 18))
         icon:Show()
     end
 
@@ -1100,7 +870,6 @@ end
 
 function NP:Update_Auras_Friendly(frame, records, db, unitDB, unit)
     local auras = frame.Auras
-    HideLegacyAuraIcons(auras)
     HidePriorityAuraIcons(auras)
 
     local parent = frame.Health or frame
@@ -1119,17 +888,16 @@ end
 
 function NP:Update_Auras_Priority(frame, records, db, unitDB, unit)
     local auras = frame.Auras
-    HideLegacyAuraIcons(auras)
     HideFriendlyAuraIcons(auras)
 
     -- Enemy auras use the priority PvP renderer only.
     local center, left, right, other = SelectPriorityAuras(records, auras)
     local parent = frame.Health or frame
     local shown = 0
-    if RenderPrioritySlot(auras, parent, "center", center, db) then shown = shown + 1 end
-    if RenderPrioritySlot(auras, parent, "left", left, db) then shown = shown + 1 end
-    shown = shown + RenderPriorityRightIcons(auras, parent, right, db)
-    shown = shown + RenderPriorityBottomRow(auras, parent, other, db)
+    shown = shown + RenderGroup(auras,parent,center,db,"center",auras.priorityCenterIcons)
+    shown = shown + RenderGroup(auras,parent,left,db,"left",auras.priorityLeftIcons)
+    shown = shown + RenderGroup(auras,parent,right,db,"right",auras.priorityRightIcons)
+    shown = shown + RenderGroup(auras,parent,other,db,"bottom",auras.priorityBottomIcons)
 
     if shown == 0 then
         self:Clear_Auras(frame)
@@ -1144,12 +912,8 @@ function NP:Update_Auras_Priority(frame, records, db, unitDB, unit)
 end
 
 function NP:Update_Auras(frame, reason, eventUnit)
+    if frame and frame.isTotemPlate then return end
     if not frame or not frame.Auras then return end
-
-    if frame.isTotemPlate and self.db and self.db.totems and self.db.totems.enable == false then
-        self:Clear_Auras(frame)
-        return
-    end
 
     if self.AuraTestEnabled and self.AuraTestFrame == frame then
         self:UpdateAuraTest()

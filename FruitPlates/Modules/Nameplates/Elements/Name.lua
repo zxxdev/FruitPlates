@@ -73,6 +73,7 @@ local function GetArenaNumberFromUnit(unit)
 end
 
 function NP:Update_Name(frame)
+    if frame and frame.isTotemPlate then return end
     local unitDB = self:GetLayoutUnitDB(frame)
     local db = unitDB and unitDB.name
     if not db then
@@ -132,10 +133,7 @@ function NP:Update_Name(frame)
     -- Positive Y moves up, negative Y moves down.
     local y = (db.yOffset or 0) + 2
 
-    if name._fruitplatesJustify ~= justify then
-        name:SetJustifyH(justify)
-        name._fruitplatesJustify = justify
-    end
+    name:SetJustifyH(justify)
     local relPoint = "TOP" .. (point == "BOTTOMLEFT" and "LEFT" or point == "BOTTOMRIGHT" and "RIGHT" or "")
     local x = db.xOffset or 0
     if name._fruitplatesLayoutPoint ~= point
@@ -200,6 +198,7 @@ function NP:Update_Name(frame)
 end
 
 function NP:Configure_Name(frame)
+    if frame and frame.isTotemPlate then return end
     local unitDB = self:GetLayoutUnitDB(frame)
     local db = unitDB and unitDB.name
     if not db then return end
