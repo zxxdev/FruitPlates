@@ -39,6 +39,7 @@ end
 local FILES = {
     "FruitPlates/Core/Init.lua",
     "FruitPlates/Core/Toolkit.lua",
+    "FruitPlates/Core/BarStyle.lua",
     "FruitPlates/Modules/Nameplates/Elements/HealthBar.lua",
     "FruitPlates/Modules/Nameplates/Elements/CastBar.lua",
     "FruitPlates/Modules/Nameplates/Elements/Highlight.lua",

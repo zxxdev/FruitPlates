@@ -39,6 +39,36 @@ function FP:GetBarStyle(style)
     return "CLASSIC"
 end
 
+-- Art geometry of the two rounded styles: texture path, texcoords in pixels of
+-- the 128x32 file, and how far the stroke is inset from the texture's edge.
+local function RoundedArt(self, style)
+    if style == "ROUNDED_CLEAN" then
+        return self.media and self.media.roundedCastBorder, 21, 29, 117, 125, 18, 30, 0.75
+    end
+    return self.media and self.media.roundedHealthBorder, 2, 10, 102, 110, 17, 32, 2.75
+end
+
+-- The end-cap width and how far the border art reaches outside a bar of w x h.
+local function RoundedOutset(w, h, castbar, top, bottom, inset)
+    local scale = math.min(1.6, math.max(0.5, h / (castbar and 8 or 9)))
+    -- Bound the cap width so the middle remains positive even on tiny bars.
+    local cap = math.min(8 * scale, (w - 0.5) / (2 * (1 - inset / 8)))
+    return cap, inset * cap / 8, h * inset / (bottom - top - 2 * inset)
+end
+
+-- How far a bar's border is drawn outside the bar itself, sideways and up or
+-- down. The click area uses it to reach the border's outer edge exactly.
+function FP:GetBarOutset(style, w, h, castbar)
+    style = self:GetBarStyle(style)
+    if style == "CLASSIC" then
+        local m = self.mult or 1
+        return m, m
+    end
+    local _, _, _, _, _, top, bottom, inset = RoundedArt(self, style)
+    local _, x, y = RoundedOutset(w or 0, h or 0, castbar, top, bottom, inset)
+    return x, y
+end
+
 function FP:ApplyBarStyle(bar, style, castbar, borderColor)
     style = self:GetBarStyle(style)
     if style == "CLASSIC" then
@@ -52,15 +82,7 @@ function FP:ApplyBarStyle(bar, style, castbar, borderColor)
 
     -- The supplied castbar artwork has no outer shadow. Use it for the
     -- clean variant, and the healthbar artwork for the shadowed variant.
-    local clean = style == "ROUNDED_CLEAN"
-    local path, l, a, b, r, top, bottom, inset
-    if clean then
-        path = self.media.roundedCastBorder
-        l, a, b, r, top, bottom, inset = 21, 29, 117, 125, 18, 30, 0.75
-    else
-        path = self.media.roundedHealthBorder
-        l, a, b, r, top, bottom, inset = 2, 10, 102, 110, 17, 32, 2.75
-    end
+    local path, l, a, b, r, top, bottom, inset = RoundedArt(self, style)
 
     local strip = bar._fruitplatesRoundedBorder
     if not strip then
@@ -89,13 +111,9 @@ function FP:ApplyBarStyle(bar, style, castbar, borderColor)
         bar._fruitplatesBorderR, bar._fruitplatesBorderG, bar._fruitplatesBorderB = tr, tg, tb
     end
 
-    local w, h = bar:GetWidth(), bar:GetHeight()
-    local scale = math.min(1.6, math.max(0.5, h / (castbar and 8 or 9)))
     -- Align the gold stroke to the fill edges, not the transparent padding.
-    -- Bound the cap width so the middle remains positive even on tiny bars.
-    local cap = math.min(8 * scale, (w - 0.5) / (2 * (1 - inset / 8)))
-    local x = inset * cap / 8
-    local y = h * inset / (bottom - top - 2 * inset)
+    local w, h = bar:GetWidth(), bar:GetHeight()
+    local cap, x, y = RoundedOutset(w, h, castbar, top, bottom, inset)
 
     local left, middle, right = strip[1], strip[2], strip[3]
     left:ClearAllPoints()
