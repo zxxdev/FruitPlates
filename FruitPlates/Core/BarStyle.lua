@@ -67,7 +67,8 @@ function FP:ApplyBarStyle(bar, style, castbar, borderColor)
         strip = NewStrip(bar, "OVERLAY", 1)
         bar._fruitplatesRoundedBorder = strip
     end
-    if bar._fruitplatesBarStyle ~= style then
+    local newArt = bar._fruitplatesBarStyle ~= style
+    if newArt then
         strip[1]:SetTexture(path)
         strip[1]:SetTexCoord(l / 128, a / 128, top / 32, bottom / 32)
         strip[2]:SetTexture(path)
@@ -76,15 +77,13 @@ function FP:ApplyBarStyle(bar, style, castbar, borderColor)
         strip[3]:SetTexCoord(b / 128, r / 128, top / 32, bottom / 32)
     end
 
-    -- Sent only when the tint changes; this runs on layout changes, never
-    -- per refresh. Gold has almost no blue, so a tint multiplied straight onto
-    -- it turns blue into black. Any colour but white goes onto the art in grey
-    -- instead, and comes out in its own hue.
+    -- Sent only when the tint or the art changes; this runs on layout changes,
+    -- never per refresh. The tint multiplies the gold: white keeps it, black
+    -- makes it black. The art is not greyed first: this client draws a greyed
+    -- texture without its tint, so black came out light grey.
     local tr, tg, tb = self:GetRoundedBorderColor(borderColor)
-    if bar._fruitplatesBorderR ~= tr or bar._fruitplatesBorderG ~= tg or bar._fruitplatesBorderB ~= tb then
-        local grey = not (tr == 1 and tg == 1 and tb == 1)
+    if newArt or bar._fruitplatesBorderR ~= tr or bar._fruitplatesBorderG ~= tg or bar._fruitplatesBorderB ~= tb then
         for i = 1, 3 do
-            strip[i]:SetDesaturated(grey)
             strip[i]:SetVertexColor(tr, tg, tb)
         end
         bar._fruitplatesBorderR, bar._fruitplatesBorderG, bar._fruitplatesBorderB = tr, tg, tb
