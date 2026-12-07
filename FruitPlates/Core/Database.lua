@@ -79,6 +79,50 @@ function FP:CleanupAurasDB()
 end
 
 
+function FP:MigrateMouseoverHighlightDB()
+    local nameplates = self.db and self.db.nameplates
+    if not nameplates then return end
+
+    nameplates.highlight = nameplates.highlight or {}
+    local mouseover = nameplates.highlight.mouseover or {}
+    nameplates.highlight.mouseover = mouseover
+
+    local version = tonumber(mouseover.hoverVersion) or 0
+    -- The first hover build used a plain boolean flag instead of a version.
+    if version == 0 and mouseover.hoverMigrated then version = 1 end
+    mouseover.hoverMigrated = nil
+
+    -- Profiles saved before the hover highlight existed carry a dead, zeroed-out
+    -- mouseover table. MergeDefaults only fills nil keys, so those zeros would
+    -- survive and the feature would be silently invisible. Promote them once.
+    if version < 1 then
+        if mouseover.enable ~= true then mouseover.enable = true end
+
+        local alpha = tonumber(mouseover.alpha)
+        if not alpha or alpha < 0.05 then mouseover.alpha = 0.4 end
+
+        local color = mouseover.color or {}
+        mouseover.color = color
+        color.a = nil
+        if not tonumber(color.r) then color.r = 1 end
+        if not tonumber(color.g) then color.g = 1 end
+        if not tonumber(color.b) then color.b = 1 end
+    end
+
+    -- Hover styles arrived later. Seed the new keys without touching anything
+    -- the player may already have tuned.
+    if version < 2 then
+        if mouseover.mode == nil then mouseover.mode = "BLIZZARD" end
+
+        -- The dead table shipped padding = 0, which the glow clamps away anyway,
+        -- so anything below the usable minimum counts as unset.
+        local padding = tonumber(mouseover.padding)
+        if not padding or padding < 2 then mouseover.padding = 5 end
+    end
+
+    mouseover.hoverVersion = 2
+end
+
 function FP:MigrateIconDB()
     local profile = FruitPlatesDB and FruitPlatesDB.profile
     local nameplates = type(profile) == "table" and profile.nameplates
@@ -114,6 +158,7 @@ function FP:InitializeDatabase()
     self:MigrateIconDB()
     FruitPlatesDB.profile = self:MergeDefaults(self.Defaults, FruitPlatesDB.profile)
     self.db = FruitPlatesDB.profile
+    self:MigrateMouseoverHighlightDB()
     self:CleanupAurasDB()
     if self.CompileAuraRules then self:CompileAuraRules() end
     self:NormalizeHealthbarStatusbarDB()

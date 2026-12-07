@@ -78,6 +78,13 @@ local HIGHLIGHT_MODES = {
     {label = "Class Icon Only", value = "ICON"},
 }
 
+local MOUSEOVER_HIGHLIGHT_MODES = {
+    {label = "Blizzard Highlight", value = "BLIZZARD"},
+    {label = "Selection Box", value = "BOX"},
+    {label = "Outline Glow", value = "BORDER"},
+    {label = "Brighten Bar", value = "BRIGHTEN"},
+}
+
 
 local CASTBAR_MODES = {
     {label = "Enemy Plates", value = "ENEMY"},
@@ -943,6 +950,28 @@ function Config:FamilyFromPlateGroup(group)
     return "npc"
 end
 
+function Config:EnsureMouseoverHighlightDB()
+    local nameplates = FP.db and FP.db.nameplates
+    if not nameplates then return {} end
+
+    nameplates.highlight = nameplates.highlight or {}
+    nameplates.highlight.mouseover = nameplates.highlight.mouseover or {}
+
+    local db = nameplates.highlight.mouseover
+    if db.enable == nil then db.enable = true end
+    if db.mode == nil then db.mode = "BLIZZARD" end
+    if tonumber(db.alpha) == nil then db.alpha = 0.4 end
+    if tonumber(db.padding) == nil then db.padding = 5 end
+    if tonumber(db.boxThickness) == nil then db.boxThickness = 1 end
+
+    db.color = db.color or {}
+    if tonumber(db.color.r) == nil then db.color.r = 1 end
+    if tonumber(db.color.g) == nil then db.color.g = 1 end
+    if tonumber(db.color.b) == nil then db.color.b = 1 end
+
+    return db
+end
+
 function Config:EnsureHighlightDB(unitDB)
     unitDB.highlight = unitDB.highlight or {}
 
@@ -1010,11 +1039,31 @@ function Config:BuildGeneral()
         function() return FP.db.nameplates.enable ~= false end,
         function(v) FP.db.nameplates.enable = v end)
 
-    self:CreateDescription(p, "FruitPlates is heavily focused on the |cff36f0b0arena environment|r. Most features rely on trusted unit tokens: arena1-5, arenapets, target, focus, and party/raid members. Due to 3.3.5a client limitations, open-world detection is more limited and usually depends on target, focus, mouseover, or party/raid data.", 22, -102, 560, 11)
+    self:CreateCheck(p, "Highlight Plate Under Cursor", "Marks the plate the mouse is hovering, like the default nameplates.", 22, -96,
+        function() return self:EnsureMouseoverHighlightDB().enable ~= false end,
+        function(v) self:EnsureMouseoverHighlightDB().enable = v end)
 
-    self:CreateDescription(p, "For bug reports, include the FruitPlates version, your client language and the steps that reproduce the issue. The project is on GitHub under Fruitdealer1337/FruitPlates.", 22, -230, 560, 11)
+    self:CreateDropdown(p, "Hover Style", nil, 24, -182, 210, MOUSEOVER_HIGHLIGHT_MODES,
+        function() return self:EnsureMouseoverHighlightDB().mode or "BLIZZARD" end,
+        function(v) self:EnsureMouseoverHighlightDB().mode = v end)
 
-    p:SetHeight(460)
+    self:CreateSlider(p, "Hover Strength", "How visible the hover is.", 300, -182, 0.05, 1.0, 0.05,
+        function() return self:EnsureMouseoverHighlightDB().alpha or 0.4 end,
+        function(v) self:EnsureMouseoverHighlightDB().alpha = v end)
+
+    self:CreateSlider(p, "Hover Edge Size", "Gap around the bar for Selection Box, glow size for Outline Glow.", 24, -262, 0, 14, 1,
+        function() return self:EnsureMouseoverHighlightDB().padding or 5 end,
+        function(v) self:EnsureMouseoverHighlightDB().padding = v end)
+
+    self:CreateSlider(p, "Box Thickness", "Line weight of the Selection Box, in pixels.", 300, -262, 1, 6, 1,
+        function() return self:EnsureMouseoverHighlightDB().boxThickness or 1 end,
+        function(v) self:EnsureMouseoverHighlightDB().boxThickness = v end)
+
+    self:CreateDescription(p, "FruitPlates is heavily focused on the |cff36f0b0arena environment|r. Most features rely on trusted unit tokens: arena1-5, arenapets, target, focus, and party/raid members. Due to 3.3.5a client limitations, open-world detection is more limited and usually depends on target, focus, mouseover, or party/raid data.", 22, -342, 560, 11)
+
+    self:CreateDescription(p, "For bug reports, include the FruitPlates version, your client language and the steps that reproduce the issue. The project is on GitHub under Fruitdealer1337/FruitPlates.", 22, -470, 560, 11)
+
+    p:SetHeight(700)
 end
 
 
