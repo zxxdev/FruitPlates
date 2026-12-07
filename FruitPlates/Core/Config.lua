@@ -950,6 +950,18 @@ function Config:FamilyFromPlateGroup(group)
     return "npc"
 end
 
+function Config:EnsureRoundedBorderColorDB()
+    local nameplates = FP.db and FP.db.nameplates
+    if not nameplates then return {r = 1, g = 1, b = 1} end
+
+    nameplates.roundedBorderColor = nameplates.roundedBorderColor or {}
+    local c = nameplates.roundedBorderColor
+    if tonumber(c.r) == nil then c.r = 1 end
+    if tonumber(c.g) == nil then c.g = 1 end
+    if tonumber(c.b) == nil then c.b = 1 end
+    return c
+end
+
 function Config:EnsureMouseoverHighlightDB()
     local nameplates = FP.db and FP.db.nameplates
     if not nameplates then return {} end
@@ -1059,11 +1071,21 @@ function Config:BuildGeneral()
         function() return self:EnsureMouseoverHighlightDB().boxThickness or 1 end,
         function(v) self:EnsureMouseoverHighlightDB().boxThickness = v end)
 
-    self:CreateDescription(p, "FruitPlates is heavily focused on the |cff36f0b0arena environment|r. Most features rely on trusted unit tokens: arena1-5, arenapets, target, focus, and party/raid members. Due to 3.3.5a client limitations, open-world detection is more limited and usually depends on target, focus, mouseover, or party/raid data.", 22, -342, 560, 11)
+    self:CreateSubDivider(p, "Rounded Border", -392)
 
-    self:CreateDescription(p, "For bug reports, include the FruitPlates version, your client language and the steps that reproduce the issue. The project is on GitHub under Fruitdealer1337/FruitPlates.", 22, -470, 560, 11)
+    self:CreateColorPicker(p, "Rounded Border Color", nil, 24, -420,
+        function() return self:EnsureRoundedBorderColorDB() end,
+        function(r, g, b)
+            local c = self:EnsureRoundedBorderColorDB()
+            c.r, c.g, c.b = r, g, b
+        end)
+    self:CreateDescription(p, "Tints the border of the Rounded styles. White keeps the original gold.", 300, -442, 260, 10)
 
-    p:SetHeight(700)
+    self:CreateDescription(p, "FruitPlates is heavily focused on the |cff36f0b0arena environment|r. Most features rely on trusted unit tokens: arena1-5, arenapets, target, focus, and party/raid members. Due to 3.3.5a client limitations, open-world detection is more limited and usually depends on target, focus, mouseover, or party/raid data.", 22, -530, 560, 11)
+
+    self:CreateDescription(p, "For bug reports, include the FruitPlates version, your client language and the steps that reproduce the issue. The project is on GitHub under Fruitdealer1337/FruitPlates.", 22, -658, 560, 11)
+
+    p:SetHeight(800)
 end
 
 

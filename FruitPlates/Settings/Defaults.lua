@@ -155,6 +155,7 @@ FP.Defaults = {
             },
         },
         groupOnlyFriendlyClassStyling = false,
+        roundedBorderColor = { b = 1, g = 1, r = 1 },
         highlight = {
             mouseover = {
                 alpha = 0.4,
