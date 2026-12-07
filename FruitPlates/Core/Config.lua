@@ -1082,11 +1082,11 @@ function Config:BuildGeneral()
         function() return FP.db.nameplates.hitboxIncludeName == true end,
         function(v) FP.db.nameplates.hitboxIncludeName = v end)
 
-    self:CreateSlider(p, "Click Area Padding", "Extra pixels around the bars and their borders that can be hovered and clicked. 0 ends it at the border.", 24, -515, 0, 20, 1,
+    self:CreateSlider(p, "Click Area Padding", "Hover and click space added around the bars and their borders, in pixels. At 0 the area stops at the border.", 24, -515, 0, 20, 1,
         function() return tonumber(FP.db.nameplates.hitboxPadding) or 4 end,
         function(v) FP.db.nameplates.hitboxPadding = v end)
 
-    self:CreateSlider(p, "Plate Hit Height", "Empty click area below each plate and its cast bar. 0 ends it at the plate's edge.", 300, -515, 0, 40, 1,
+    self:CreateSlider(p, "Plate Hit Height", "Empty hover and click space below each plate and its cast bar, in pixels. At 0 the area stops at the bottom edge.", 300, -515, 0, 40, 1,
         function() return tonumber(FP.db.nameplates.hitboxHeight) or 28 end,
         function(v) FP.db.nameplates.hitboxHeight = v end)
 
