@@ -96,6 +96,66 @@ local function SetHeightIfChanged(object, height)
     end
 end
 
+-- Empty click area the plate's box has always carried below the visible bar.
+-- Kept as the reference point, so the compensation below knows how far the
+-- layout has moved from the shipped behaviour.
+local HIT_HEIGHT_BASELINE = 28
+
+-- Which edges of the plate move when it is resized depends on how the client
+-- anchors it, which is not documented and differs between 3.3.5a cores. Ask the
+-- frame first; probe it only if it will not say.
+local plateAnchorFactor
+
+local function GetPlateAnchorFactor(plate)
+    if plateAnchorFactor then return plateAnchorFactor end
+    if not plate or not plate.GetHeight then return nil end
+
+    local point = plate.GetPoint and plate:GetPoint()
+    if type(point) == "string" then
+        if string.find(point, "^TOP") then
+            plateAnchorFactor = 0
+        elseif string.find(point, "^BOTTOM") then
+            plateAnchorFactor = 1
+        else
+            plateAnchorFactor = 0.5
+        end
+        return plateAnchorFactor
+    end
+
+    -- Nudge the height and measure how far the top edge travelled. This happens
+    -- inside a single frame, so nothing is drawn in between.
+    local height = plate:GetHeight()
+    local before = plate.GetTop and plate:GetTop()
+    if not height or not before or height <= 1 then return nil end
+
+    plate:SetHeight(height + 10)
+    local after = plate:GetTop()
+    plate:SetHeight(height)
+    if not after then return nil end
+
+    local factor = (after - before) / 10
+    if factor < 0 then factor = 0 end
+    if factor > 1 then factor = 1 end
+    plateAnchorFactor = factor
+    return factor
+end
+
+-- The unitFrame fills the plate. When the box is resized, slide the unitFrame
+-- back by however much the top edge moved, so the visible plate stays put.
+local function ApplyPlateOffset(unitFrame, plate, shift)
+    if not unitFrame or not plate then return end
+    if (unitFrame._fruitplatesTopShift or 0) == shift then return end
+    unitFrame._fruitplatesTopShift = shift
+
+    unitFrame:ClearAllPoints()
+    if shift == 0 then
+        unitFrame:SetAllPoints(plate)
+    else
+        unitFrame:SetPoint("TOPLEFT", plate, "TOPLEFT", 0, shift)
+        unitFrame:SetPoint("BOTTOMRIGHT", plate, "BOTTOMRIGHT", 0, shift)
+    end
+end
+
 local function SetFrameLevelIfChanged(object, level)
     if object and object.SetFrameLevel and object._fruitplatesFrameLevel ~= level then
         object:SetFrameLevel(level)
@@ -1496,6 +1556,8 @@ function NP:SetSize(plate)
         SetAlphaIfChanged(plate, 1)
         SetWidthIfChanged(plate, 0.001)
         SetHeightIfChanged(plate, 0.001)
+        -- A plate recycled from an ordinary unit may still carry a shift.
+        ApplyPlateOffset(unitFrame, plate, 0)
         self.ResizeQueue[plate] = nil
         return
     end
@@ -1517,6 +1579,7 @@ function NP:SetSize(plate)
             SetHeightIfChanged(plate, 0.001)
         end
 
+        ApplyPlateOffset(unitFrame, plate, 0)
         self.ResizeQueue[plate] = nil
         return
     end
@@ -1525,10 +1588,37 @@ function NP:SetSize(plate)
     local healthDB = unitDB and unitDB.health
     local castDB = GetSizingCastBarDB(self.db, layoutType)
     local width = (healthDB and healthDB.width) or (side == "friendly" and self.db.plateSize.friendlyWidth or self.db.plateSize.enemyWidth) or 120
-    local height = ((healthDB and healthDB.height) or 10) + ((castDB and castDB.enable and castDB.height) or 0) + 28
+
+    -- The raw plate is centred on the unit while the healthbar can be nudged
+    -- sideways, and the bar draws a border outside its own rect. Matching the
+    -- bar width exactly leaves all of that outside the clickable box, so the
+    -- ends of a plate look hoverable but are not. Grow the box to cover the
+    -- bar, whatever offset it sits at, plus the edge padding.
+    local hitPadding = tonumber(self.db.hitboxPadding)
+    if not hitPadding then hitPadding = 4 end
+    if hitPadding < 0 then hitPadding = 0 end
+    if hitPadding > 20 then hitPadding = 20 end
+
+    local barOffset = math.abs(tonumber(healthDB and healthDB.xOffset) or 0)
+    width = width + 2 * (barOffset + hitPadding)
+
+    -- Vertically the box carries a tall empty tail below the visible plate: the
+    -- healthbar sits at the plate's TOP. The client hit-tests the box, so that
+    -- tail hands the mouseover to the plate above even when you point straight
+    -- at the bar below it. Your target is drawn above every plate, but its box
+    -- cannot be raised (that triggers client frame gaps), so a neighbour's tail
+    -- over the target's bar takes its hover too. Shrinking the tail fixes both.
+    local hitHeight = tonumber(self.db.hitboxHeight)
+    if not hitHeight then hitHeight = HIT_HEIGHT_BASELINE end
+    if hitHeight < 4 then hitHeight = 4 end
+    if hitHeight > 40 then hitHeight = 40 end
+
+    local height = ((healthDB and healthDB.height) or 10) + ((castDB and castDB.enable and castDB.height) or 0) + hitHeight
 
     -- A plate recycled from totem-icon mode needs its full alpha back.
     SetAlphaIfChanged(plate, 1)
+
+    local topShift = 0
 
     if self.db.clickThrough[side] then
         SetWidthIfChanged(plate, 0.001)
@@ -1536,7 +1626,16 @@ function NP:SetSize(plate)
     else
         SetWidthIfChanged(plate, width)
         SetHeightIfChanged(plate, height)
+
+        -- Resizing the box moves the plate's top edge unless the client anchors
+        -- it by the top, and the healthbar hangs off that edge.
+        if hitHeight ~= HIT_HEIGHT_BASELINE then
+            local factor = GetPlateAnchorFactor(plate)
+            if factor then topShift = factor * (HIT_HEIGHT_BASELINE - hitHeight) end
+        end
     end
+
+    ApplyPlateOffset(unitFrame, plate, topShift)
 
     self.ResizeQueue[plate] = nil
 end

@@ -1075,21 +1075,31 @@ function Config:BuildGeneral()
         function() return self:EnsureMouseoverHighlightDB().boxThickness or 1 end,
         function(v) self:EnsureMouseoverHighlightDB().boxThickness = v end)
 
-    self:CreateSubDivider(p, "Rounded Border", -392)
+    self:CreateSubDivider(p, "Click Area", -392)
 
-    self:CreateColorPicker(p, "Rounded Border Color", nil, 24, -420,
+    self:CreateSlider(p, "Click Area Padding", "Extra pixels around the healthbar that can be hovered and clicked.", 24, -436, 0, 20, 1,
+        function() return tonumber(FP.db.nameplates.hitboxPadding) or 4 end,
+        function(v) FP.db.nameplates.hitboxPadding = v end)
+
+    self:CreateSlider(p, "Plate Hit Height", "Empty click area below each plate. Lower it to reach plates stacked underneath.", 300, -436, 4, 40, 1,
+        function() return tonumber(FP.db.nameplates.hitboxHeight) or 28 end,
+        function(v) FP.db.nameplates.hitboxHeight = v end)
+
+    self:CreateSubDivider(p, "Rounded Border", -526)
+
+    self:CreateColorPicker(p, "Rounded Border Color", nil, 24, -554,
         function() return self:EnsureRoundedBorderColorDB() end,
         function(r, g, b)
             local c = self:EnsureRoundedBorderColorDB()
             c.r, c.g, c.b = r, g, b
         end)
-    self:CreateDescription(p, "Tints the border of the Rounded styles. White keeps the original gold.", 300, -442, 260, 10)
+    self:CreateDescription(p, "Tints the border of the Rounded styles. White keeps the original gold.", 300, -576, 260, 10)
 
-    self:CreateDescription(p, "FruitPlates is heavily focused on the |cff36f0b0arena environment|r. Most features rely on trusted unit tokens: arena1-5, arenapets, target, focus, and party/raid members. Due to 3.3.5a client limitations, open-world detection is more limited and usually depends on target, focus, mouseover, or party/raid data.", 22, -530, 560, 11)
+    self:CreateDescription(p, "FruitPlates is heavily focused on the |cff36f0b0arena environment|r. Most features rely on trusted unit tokens: arena1-5, arenapets, target, focus, and party/raid members. Due to 3.3.5a client limitations, open-world detection is more limited and usually depends on target, focus, mouseover, or party/raid data.", 22, -664, 560, 11)
 
-    self:CreateDescription(p, "For bug reports, include the FruitPlates version, your client language and the steps that reproduce the issue. The project is on GitHub under Fruitdealer1337/FruitPlates.", 22, -658, 560, 11)
+    self:CreateDescription(p, "For bug reports, include the FruitPlates version, your client language and the steps that reproduce the issue. The project is on GitHub under Fruitdealer1337/FruitPlates.", 22, -792, 560, 11)
 
-    p:SetHeight(800)
+    p:SetHeight(940)
 end
 
 
