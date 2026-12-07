@@ -44,14 +44,22 @@ describe("ApplyBarStyle", function()
         end
     end)
 
-    it("tints the art in grey, so a colour keeps its hue, but leaves white as gold", function()
+    it("never greys the art, which would drop the tint in this client", function()
+        FP:ApplyBarStyle(bar, "ROUNDED_CLEAN", false, color)
         color = {r = 0, g = 0, b = 1}
         FP:ApplyBarStyle(bar, "ROUNDED_CLEAN", false, color)
-        assert.is_true(strips[1].grey)
 
-        color = {r = 1, g = 1, b = 1}
+        for _, tex in ipairs(strips) do
+            assert.is_nil(tex.grey)
+        end
+    end)
+
+    it("tints the new art again when the style changes", function()
         FP:ApplyBarStyle(bar, "ROUNDED_CLEAN", false, color)
-        assert.is_false(strips[1].grey)
+        FP:ApplyBarStyle(bar, "ROUNDED", false, color)
+
+        assert.equal(2, strips[1].calls.SetVertexColor)
+        assert.same({0, 0, 0}, strips[1].color)
     end)
 
     it("tints again when the colour changes", function()
