@@ -13,6 +13,8 @@ ignore = {
     "212", -- unused argument
     "221", -- local variable accessed but never set
     "231", -- local variable set but never accessed
+    "421", -- shadowing a local variable (1.0.0)
+    "431", -- shadowing an upvalue (1.0.0)
     "432", -- shadowing an upvalue argument
     "542", -- empty if branch
 }
@@ -29,12 +31,18 @@ globals = {
 
 -- Game API and constants the addon reads.
 read_globals = {
+    "COMBATLOG_OBJECT_REACTION_FRIENDLY",
+    "COMBATLOG_OBJECT_REACTION_HOSTILE",
     "CUSTOM_CLASS_COLORS",
+    "CloseDropDownMenus",
     "CloseMenus",
     "CreateFrame",
     "DEFAULT_CHAT_FRAME",
     "FAILED",
+    "GameFontDisableSmall",
+    "GameFontHighlightSmall",
     "GameMenuFrame",
+    "GameTooltip",
     "GetAddOnCPUUsage",
     "GetAddOnInfo",
     "GetCVar",
@@ -54,10 +62,14 @@ read_globals = {
     "InterfaceOptionsFrame",
     "InterfaceOptions_AddCategory",
     "IsAddOnLoaded",
+    "IsInInstance",
+    "IsMouseButtonDown",
+    "MouseIsOver",
     "RAID_CLASS_COLORS",
     "ReloadUI",
     "ResetCPUUsage",
     "SetCVar",
+    "SetRaidTargetIconTexture",
     "UIDropDownMenu_AddButton",
     "UIDropDownMenu_CreateInfo",
     "UIDropDownMenu_Initialize",
@@ -87,6 +99,7 @@ read_globals = {
     "UnitReaction",
     "UpdateAddOnCPUUsage",
     "WorldFrame",
+    "bit",
     "debugprofilestop",
     "wipe",
 }
