@@ -157,6 +157,7 @@ FP.Defaults = {
         groupOnlyFriendlyClassStyling = false,
         hitboxPadding = 4,
         hitboxHeight = 28,
+        hitboxIncludeName = false,
         highlight = {
             mouseover = {
                 alpha = 0.4,

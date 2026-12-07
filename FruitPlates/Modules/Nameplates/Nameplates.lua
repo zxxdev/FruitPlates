@@ -140,6 +140,26 @@ local function GetPlateAnchorFactor(plate)
     return factor
 end
 
+-- How far the name reaches above the healthbar's top, as Name.lua draws it:
+-- its bottom 2 above the top, plus the offset, plus the font's height. Nothing
+-- when the name is off or drawn inside or below the bar.
+local NAME_ROOM_MAX = 40
+
+local function GetNameRoom(unitDB)
+    local nameDB = unitDB and unitDB.name
+    if not nameDB or nameDB.enable == false then return 0 end
+
+    local room = (tonumber(nameDB.yOffset) or 0) + 2 + (tonumber(nameDB.fontSize) or 11)
+    -- Anchored to the plate rather than the bar, the name ignores the bar's offset.
+    if nameDB.parent == "Nameplate" then
+        local healthDB = unitDB.health
+        room = room - ((healthDB and tonumber(healthDB.yOffset)) or 0)
+    end
+    if room < 0 then return 0 end
+    if room > NAME_ROOM_MAX then return NAME_ROOM_MAX end
+    return room
+end
+
 -- The unitFrame fills the plate. When the box is resized, slide the unitFrame
 -- back by however much the top edge moved, so the visible plate stays put.
 local function ApplyPlateOffset(unitFrame, plate, shift)
@@ -1613,7 +1633,13 @@ function NP:SetSize(plate)
     if hitHeight < 4 then hitHeight = 4 end
     if hitHeight > 40 then hitHeight = 40 end
 
-    local height = ((healthDB and healthDB.height) or 10) + ((castDB and castDB.enable and castDB.height) or 0) + hitHeight
+    -- The name sits above the bar, outside the box, and the client keeps the
+    -- box's top edge where it is: the box can only grow downwards. To take the
+    -- name in, the box grows by the name's height and the plate is drawn that
+    -- much lower inside it.
+    local nameRoom = self.db.hitboxIncludeName and GetNameRoom(unitDB) or 0
+
+    local height = ((healthDB and healthDB.height) or 10) + ((castDB and castDB.enable and castDB.height) or 0) + hitHeight + nameRoom
 
     -- A plate recycled from totem-icon mode needs its full alpha back.
     SetAlphaIfChanged(plate, 1)
@@ -1629,9 +1655,10 @@ function NP:SetSize(plate)
 
         -- Resizing the box moves the plate's top edge unless the client anchors
         -- it by the top, and the healthbar hangs off that edge.
-        if hitHeight ~= HIT_HEIGHT_BASELINE then
+        if hitHeight ~= HIT_HEIGHT_BASELINE or nameRoom > 0 then
             local factor = GetPlateAnchorFactor(plate)
             if factor then topShift = factor * (HIT_HEIGHT_BASELINE - hitHeight) end
+            topShift = topShift - nameRoom
         end
     end
 
