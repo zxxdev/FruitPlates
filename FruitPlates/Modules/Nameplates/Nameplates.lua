@@ -1607,39 +1607,58 @@ function NP:SetSize(plate)
     local unitDB = self.db.units[layoutType]
     local healthDB = unitDB and unitDB.health
     local castDB = GetSizingCastBarDB(self.db, layoutType)
-    local width = (healthDB and healthDB.width) or (side == "friendly" and self.db.plateSize.friendlyWidth or self.db.plateSize.enemyWidth) or 120
+    local barWidth = (healthDB and healthDB.width) or (side == "friendly" and self.db.plateSize.friendlyWidth or self.db.plateSize.enemyWidth) or 120
+    local barHeight = (healthDB and healthDB.height) or 10
+    local barX = tonumber(healthDB and healthDB.xOffset) or 0
+    local barY = tonumber(healthDB and healthDB.yOffset) or 0
+    local castOn = castDB and castDB.enable and true or false
+    local castWidth = castOn and (castDB.width or 120) or 0
+    local castHeight = castOn and (castDB.height or 8) or 0
+    local style = healthDB and healthDB.style
+    local outX, outY = FP:GetBarOutset(style, barWidth, barHeight, false)
 
-    -- The raw plate is centred on the unit while the healthbar can be nudged
-    -- sideways, and the bar draws a border outside its own rect. Matching the
-    -- bar width exactly leaves all of that outside the clickable box, so the
-    -- ends of a plate look hoverable but are not. Grow the box to cover the
-    -- bar, whatever offset it sits at, plus the edge padding.
+    -- The box is measured from what is drawn: the healthbar and its border,
+    -- the castbar's slot under it, and the name when asked for. Everything
+    -- below is in plate units, measured from the healthbar's top edge.
+
+    -- Sideways. The raw plate is centred on the unit; the bars can be nudged.
     local hitPadding = tonumber(self.db.hitboxPadding)
     if not hitPadding then hitPadding = 4 end
     if hitPadding < 0 then hitPadding = 0 end
     if hitPadding > 20 then hitPadding = 20 end
 
-    local barOffset = math.abs(tonumber(healthDB and healthDB.xOffset) or 0)
-    width = width + 2 * (barOffset + hitPadding)
+    local halfWidth = barWidth / 2 + math.abs(barX) + outX
+    -- Bottom of the plate: the healthbar's border, or the castbar's when it has one.
+    local below = barHeight + outY
+    if castOn then
+        local castX = barX + (tonumber(castDB.xOffset) or 0)
+        local castOutX, castOutY = FP:GetBarOutset(style, castWidth, castHeight, true)
+        halfWidth = math.max(halfWidth, castWidth / 2 + math.abs(castX) + castOutX)
+        below = math.max(below, barHeight - (tonumber(castDB.yOffset) or -3) + castHeight + castOutY)
+    end
+    local width = 2 * (halfWidth + hitPadding)
 
-    -- Vertically the box carries a tall empty tail below the visible plate: the
-    -- healthbar sits at the plate's TOP. The client hit-tests the box, so that
-    -- tail hands the mouseover to the plate above even when you point straight
-    -- at the bar below it. Your target is drawn above every plate, but its box
-    -- cannot be raised (that triggers client frame gaps), so a neighbour's tail
-    -- over the target's bar takes its hover too. Shrinking the tail fixes both.
+    -- Extra room under that, if wanted. A tall empty tail hands the mouseover
+    -- to the plate above even when you point straight at the bar below it, and
+    -- takes your target's hover too: the target is drawn above every plate,
+    -- but its box cannot be raised (that triggers client frame gaps).
     local hitHeight = tonumber(self.db.hitboxHeight)
     if not hitHeight then hitHeight = HIT_HEIGHT_BASELINE end
-    if hitHeight < 4 then hitHeight = 4 end
+    if hitHeight < 0 then hitHeight = 0 end
     if hitHeight > 40 then hitHeight = 40 end
 
-    -- The name sits above the bar, outside the box, and the client keeps the
-    -- box's top edge where it is: the box can only grow downwards. To take the
-    -- name in, the box grows by the name's height and the plate is drawn that
-    -- much lower inside it.
-    local nameRoom = self.db.hitboxIncludeName and GetNameRoom(unitDB) or 0
+    -- Above the bar: its border, and the name when asked for. The client keeps
+    -- the box's top edge where it is and the healthbar hangs off it, so the
+    -- plate is drawn lower inside the box until that room fits. A bar moved
+    -- down with its own offset already has room, and is never moved up.
+    local above = outY
+    if self.db.hitboxIncludeName then above = math.max(above, GetNameRoom(unitDB)) end
+    local drop = math.max(0, above + barY)
 
-    local height = ((healthDB and healthDB.height) or 10) + ((castDB and castDB.enable and castDB.height) or 0) + hitHeight + nameRoom
+    local height = drop - barY + below + hitHeight
+    -- The box this fork's sizes are compared with: 1.0.0's, which ignored the
+    -- borders, the castbar's gap and the name.
+    local shippedHeight = barHeight + castHeight + HIT_HEIGHT_BASELINE
 
     -- A plate recycled from totem-icon mode needs its full alpha back.
     SetAlphaIfChanged(plate, 1)
@@ -1654,12 +1673,12 @@ function NP:SetSize(plate)
         SetHeightIfChanged(plate, height)
 
         -- Resizing the box moves the plate's top edge unless the client anchors
-        -- it by the top, and the healthbar hangs off that edge.
-        if hitHeight ~= HIT_HEIGHT_BASELINE or nameRoom > 0 then
+        -- it by the top, and the healthbar hangs off that edge: slide it back.
+        if height ~= shippedHeight then
             local factor = GetPlateAnchorFactor(plate)
-            if factor then topShift = factor * (HIT_HEIGHT_BASELINE - hitHeight) end
-            topShift = topShift - nameRoom
+            if factor then topShift = factor * (shippedHeight - height) end
         end
+        topShift = topShift - drop
     end
 
     ApplyPlateOffset(unitFrame, plate, topShift)
