@@ -1051,23 +1051,27 @@ function Config:BuildGeneral()
         function() return FP.db.nameplates.enable ~= false end,
         function(v) FP.db.nameplates.enable = v end)
 
-    self:CreateCheck(p, "Highlight Plate Under Cursor", "Marks the plate the mouse is hovering, like the default nameplates.", 22, -96,
+    self:CreateSubDivider(p, "Mouseover Highlight", -96)
+
+    self:CreateCheck(p, "Highlight Plate Under Cursor", "Marks the plate the mouse is hovering, like the default nameplates.", 22, -118,
         function() return self:EnsureMouseoverHighlightDB().enable ~= false end,
         function(v) self:EnsureMouseoverHighlightDB().enable = v end)
 
-    self:CreateDropdown(p, "Hover Style", nil, 24, -182, 210, MOUSEOVER_HIGHLIGHT_MODES,
+    -- A slider's title sits above its y and a dropdown's at it: 23 px lower
+    -- puts the two on one line, as on the target highlight tab.
+    self:CreateDropdown(p, "Hover Style", nil, 24, -196, 210, MOUSEOVER_HIGHLIGHT_MODES,
         function() return self:EnsureMouseoverHighlightDB().mode or "BLIZZARD" end,
         function(v) self:EnsureMouseoverHighlightDB().mode = v end)
 
-    self:CreateSlider(p, "Hover Strength", "How visible the hover is.", 300, -182, 0.05, 1.0, 0.05,
+    self:CreateSlider(p, "Hover Strength", "How visible the hover is.", 300, -219, 0.05, 1.0, 0.05,
         function() return self:EnsureMouseoverHighlightDB().alpha or 0.4 end,
         function(v) self:EnsureMouseoverHighlightDB().alpha = v end)
 
-    self:CreateSlider(p, "Hover Edge Size", "Gap around the bar for Selection Box, glow size for Outline Glow.", 24, -262, 0, 14, 1,
+    self:CreateSlider(p, "Hover Edge Size", "Gap around the bar for Selection Box, glow size for Outline Glow.", 24, -300, 0, 14, 1,
         function() return self:EnsureMouseoverHighlightDB().padding or 5 end,
         function(v) self:EnsureMouseoverHighlightDB().padding = v end)
 
-    self:CreateSlider(p, "Box Thickness", "Line weight of the Selection Box, in pixels.", 300, -262, 1, 6, 1,
+    self:CreateSlider(p, "Box Thickness", "Line weight of the Selection Box, in pixels.", 300, -300, 1, 6, 1,
         function() return self:EnsureMouseoverHighlightDB().boxThickness or 1 end,
         function(v) self:EnsureMouseoverHighlightDB().boxThickness = v end)
 
