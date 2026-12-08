@@ -4,6 +4,10 @@ Changes in this fork of [FruitPlates](https://github.com/Fruitdealer1337/FruitPl
 
 ## Unreleased
 
+### Fixed
+
+- Every rank of a listed aura shows. The list names one rank per spell, often rank 1, and the client reports the rank that was cast, so a level 80 Frostbolt (42842), Polymorph or Frost Shock cast by someone else showed nothing. An aura whose ID has no rule now takes the rule of a listed spell with the same name. Rules set for an exact ID still win, and a spell hidden or removed in the aura manager lends its rule to no other rank.
+
 ### Changed
 
 - Listed in a "Zxx" group by addon managers that read `## X-Part-Of` from the .toc, such as ACP. The folder and the saved settings keep their names.
