@@ -868,7 +868,7 @@ function NP:Configure_CastBar(frame)
         .. tostring(db.stateTextFontSize or db.spellNameFontSize or db.fontSize or 9) .. "|"
         .. tostring(db.stateTextOffsetX or 0) .. "|"
         .. tostring(db.stateTextOffsetY or 0) .. "|"
-        .. (style ~= "CLASSIC" and FP:GetRoundedBorderKey(frame.Health and frame.Health._fruitplatesBorderColor) or "")
+        .. FP:GetBorderKey(frame.Health and frame.Health._fruitplatesBorderColor)
 
     if castBar._fruitplatesConfigKey == key then
         return
