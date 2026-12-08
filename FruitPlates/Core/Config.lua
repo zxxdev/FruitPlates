@@ -150,7 +150,7 @@ end
 -- Reuse widgets: the client never frees created frames.
 local frameScripts = {
     Frame = {"OnEnter", "OnLeave", "OnMouseUp"},
-    Button = {"OnEnter", "OnLeave", "OnClick"},
+    Button = {"OnEnter", "OnLeave", "OnClick", "OnMouseDown", "OnMouseUp"},
     CheckButton = {"OnClick"},
     Slider = {"OnValueChanged"},
     EditBox = {"OnMouseDown", "OnEnterPressed", "OnEscapePressed", "OnEditFocusGained", "OnEditFocusLost"},
@@ -658,7 +658,10 @@ function Config:ReleaseColorPickerKeyboard()
     end
 end
 
-function Config:CreateColorPicker(parent, label, desc, x, y, getColor, setColor, isDisabled)
+-- reset, optional: a Default button after the RGB boxes. A table with
+-- isDefault() (true when there is nothing to reset), apply(), and the
+-- tooltip lines text and doneText (shown when already at the default).
+function Config:CreateColorPicker(parent, label, desc, x, y, getColor, setColor, isDisabled, reset)
     local fs = Font(parent, label, "GameFontNormal", 11)
     fs:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
 
@@ -707,6 +710,48 @@ function Config:CreateColorPicker(parent, label, desc, x, y, getColor, setColor,
     local gBox = CreateRGBBox("G", rBox, 52)
     local bBox = CreateRGBBox("B", gBox, 52)
 
+    -- Flat, in the tabs' colours: a secondary action, so not the red
+    -- Blizzard button. Dimmed rather than hidden at the default, so the row
+    -- does not jump and the option stays visible.
+    local resetButton
+    if reset then
+        resetButton = PageFrame(parent, "colorReset", "Button")
+        resetButton:SetWidth(56)
+        resetButton:SetHeight(18)
+        resetButton:SetPoint("LEFT", bBox, "RIGHT", 14, 0)
+        Backdrop(resetButton, 0.06, 0.06, 0.06, 0.85, 1)
+        resetButton.Text = Font(resetButton, "Default", "GameFontHighlightSmall", 10)
+    end
+    local resetInactive, resetHover, resetDown
+
+    local function PaintReset()
+        if not resetButton then return end
+        local pressed = resetDown and not resetInactive
+        if resetInactive then
+            resetButton:SetBackdropColor(0.06, 0.06, 0.06, 0.85)
+            resetButton.Text:SetTextColor(0.35, 0.35, 0.35)
+        elseif pressed then
+            resetButton:SetBackdropColor(0.10, 0.28, 0.22, 0.95)
+            resetButton.Text:SetTextColor(0.20, 1.00, 0.72)
+        elseif resetHover then
+            resetButton:SetBackdropColor(0.12, 0.12, 0.12, 0.95)
+            resetButton.Text:SetTextColor(1, 1, 1)
+        else
+            resetButton:SetBackdropColor(0.06, 0.06, 0.06, 0.85)
+            resetButton.Text:SetTextColor(0.78, 0.78, 0.78)
+        end
+        resetButton.Text:ClearAllPoints()
+        resetButton.Text:SetPoint("CENTER", resetButton, "CENTER", 0, pressed and -1 or 0)
+    end
+
+    local function ShowResetTooltip()
+        if not resetButton or not GameTooltip or (isDisabled and isDisabled()) then return end
+        GameTooltip:SetOwner(resetButton, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("Default", 1, 1, 1)
+        GameTooltip:AddLine(reset.isDefault() and reset.doneText or reset.text, 0.78, 0.78, 0.78)
+        GameTooltip:Show()
+    end
+
     if desc then
         local d = Font(parent, desc, "GameFontDisableSmall", 9, "muted")
         d:SetPoint("TOPLEFT", rgbLabel, "BOTTOMLEFT", 0, -12)
@@ -746,10 +791,17 @@ function Config:CreateColorPicker(parent, label, desc, x, y, getColor, setColor,
     local function UpdateVisual()
         local c = GetSafeColor()
         local disabled = isDisabled and isDisabled()
+        local atDefault = reset and reset.isDefault()
         swatch.Texture:SetVertexColor(c.r, c.g, c.b, 1)
-        valueText:SetText(string.format("%.2f / %.2f / %.2f", c.r, c.g, c.b))
+        if atDefault then
+            valueText:SetText("Default")
+        else
+            valueText:SetText(string.format("%.2f / %.2f / %.2f", c.r, c.g, c.b))
+        end
         SetBoxes(c)
         SetDisabledVisual(disabled)
+        resetInactive = disabled or atDefault
+        PaintReset()
     end
 
     local function ApplyFromBoxes()
@@ -836,6 +888,46 @@ function Config:CreateColorPicker(parent, label, desc, x, y, getColor, setColor,
         ColorPickerFrame:SetColorRGB(c.r, c.g, c.b)
         ColorPickerFrame:Show()
     end)
+
+    if resetButton then
+        resetButton:SetScript("OnEnter", function()
+            resetHover = true
+            PaintReset()
+            ShowResetTooltip()
+        end)
+        resetButton:SetScript("OnLeave", function()
+            resetHover, resetDown = false, false
+            PaintReset()
+            if GameTooltip then GameTooltip:Hide() end
+        end)
+        resetButton:SetScript("OnMouseDown", function()
+            resetDown = true
+            PaintReset()
+        end)
+        resetButton:SetScript("OnMouseUp", function()
+            resetDown = false
+            PaintReset()
+        end)
+        -- Dimmed, not Disable()d, like the tabs: a disabled button may not
+        -- show its tooltip, which says why there is nothing to reset.
+        resetButton:SetScript("OnClick", function()
+            if resetInactive then return end
+            -- An open picker of this swatch would write its colour back
+            -- when it closes; close it without its callbacks first.
+            if Config.colorPickerOwner == swatch and ColorPickerFrame then
+                ColorPickerFrame.func = nil
+                ColorPickerFrame.cancelFunc = nil
+                ColorPickerFrame.previousValues = nil
+                ColorPickerFrame:Hide()
+                Config.colorPickerOwner = nil
+                Config.colorPickerFunc = nil
+            end
+            reset.apply()
+            UpdateVisual()
+            Config:RefreshPlates()
+            if resetHover then ShowResetTooltip() end
+        end)
+    end
 
     swatch.Refresh = UpdateVisual
     swatch:Refresh()
@@ -1227,7 +1319,15 @@ function Config:CreateHealthStyleControls(p, group, y)
         function(r, g, b)
             self:ForEachUnit(group, function(db) self:SetBorderColor(db.health, r, g, b) end)
         end,
-        function() return FP:GetBarStyle(first().style) == "CLASSIC" end)
+        function() return FP:GetBarStyle(first().style) == "CLASSIC" end,
+        {
+            isDefault = function() return FP:IsRoundedBorderDefault(first()) end,
+            apply = function()
+                self:ForEachUnit(group, function(db) FP:ResetRoundedBorderColor(db.health) end)
+            end,
+            text = "Restore the original gold border.",
+            doneText = "Already using the original gold border.",
+        })
 end
 
 function Config:CreateHealthTextControls(p, group, y)
