@@ -125,3 +125,41 @@ describe("ApplyBarStyle", function()
         assert.same({1, 1, 1, true}, {FP:GetRoundedBorderColor(nil)})
     end)
 end)
+
+describe("SaveRoundedBorderColor", function()
+    local FP
+
+    before_each(function()
+        local _
+        _, _, FP = client_helper.load()
+        assert(loadfile("FruitPlates/Core/BarStyle.lua"))("FruitPlates", {})
+    end)
+
+    it("saves nothing when the picker is cancelled on the shipped gold", function()
+        local health = {}
+        local gold = FP.ROUNDED_BORDER_GOLD
+        FP:SaveRoundedBorderColor(health, gold.r, gold.g, gold.b)
+        assert.is_nil(health.borderColor)
+    end)
+
+    it("takes the gold as rounded by the client as the gold too", function()
+        local health = {}
+        FP:SaveRoundedBorderColor(health, 232 / 255, 168 / 255, 0)
+        assert.is_nil(health.borderColor)
+    end)
+
+    it("drops a saved colour when the gold is picked again", function()
+        local health = {borderColor = {r = 0, g = 0, b = 0}}
+        local gold = FP.ROUNDED_BORDER_GOLD
+        FP:SaveRoundedBorderColor(health, gold.r, gold.g, gold.b)
+        assert.is_nil(health.borderColor)
+    end)
+
+    it("saves any other colour, white and black included", function()
+        local health = {}
+        FP:SaveRoundedBorderColor(health, 1, 1, 1)
+        assert.same({r = 1, g = 1, b = 1}, health.borderColor)
+        FP:SaveRoundedBorderColor(health, 0, 0, 0)
+        assert.same({r = 0, g = 0, b = 0}, health.borderColor)
+    end)
+end)

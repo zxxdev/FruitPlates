@@ -30,6 +30,24 @@ function FP:GetRoundedBorderColor(color)
     return tonumber(color.r) or 1, tonumber(color.g) or 1, tonumber(color.b) or 1, false
 end
 
+-- Saves the colour the Border Color picker hands back. The shipped gold is
+-- saved as nothing, so it stays the original art: cancelling the picker hands
+-- back the gold it was opened with, and the client may round it on the way.
+local GOLD_MARGIN = 0.005
+
+function FP:SaveRoundedBorderColor(health, r, g, b)
+    if not health then return end
+    local gold = self.ROUNDED_BORDER_GOLD
+    if math.abs(r - gold.r) <= GOLD_MARGIN and math.abs(g - gold.g) <= GOLD_MARGIN
+        and math.abs(b - gold.b) <= GOLD_MARGIN then
+        health.borderColor = nil
+        return
+    end
+    health.borderColor = health.borderColor or {}
+    local c = health.borderColor
+    c.r, c.g, c.b = r, g, b
+end
+
 -- Part of the healthbar and castbar layout keys, so a new tint reaches the
 -- plates through the same path as any other layout change.
 function FP:GetRoundedBorderKey(color)
