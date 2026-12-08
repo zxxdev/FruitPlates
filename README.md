@@ -1,6 +1,6 @@
 # FruitPlates
 
-> **This is an unofficial fork.** FruitPlates is made by [Fruitdealer1337](https://github.com/Fruitdealer1337/FruitPlates), and the addon is theirs. This fork is FruitPlates 1.0.0 with a few changes: less work per frame when many plates are on screen, a highlight on the plate under the cursor and a colour for the rounded border. Report problems with this fork [here](https://github.com/zxxdev/FruitPlates/issues), not to the original author.
+> **This is an unofficial fork.** FruitPlates is made by [Fruitdealer1337](https://github.com/Fruitdealer1337/FruitPlates), and the addon is theirs. This fork is FruitPlates 1.0.0 with a few changes: less work per frame when many plates are on screen, a highlight on the plate under the cursor and a colour for the plate border. Report problems with this fork [here](https://github.com/zxxdev/FruitPlates/issues), not to the original author.
 >
 > What it changes, in short (all of it in [CHANGELOG.md](CHANGELOG.md)):
 >
