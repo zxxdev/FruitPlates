@@ -1328,7 +1328,15 @@ function Config:CreateHealthStyleControls(p, group, y)
         end,
         nil,
         {
-            isDefault = function() return FP:IsBorderDefault(first(), first().style) end,
+            -- Default resets every plate type of the group, so it is dimmed
+            -- only when none of them has a colour saved.
+            isDefault = function()
+                local all = true
+                self:ForEachUnit(group, function(db)
+                    if not FP:IsBorderDefault(db.health, db.health.style) then all = false end
+                end)
+                return all
+            end,
             apply = function()
                 self:ForEachUnit(group, function(db) FP:ResetBorderColor(db.health, db.health.style) end)
             end,
