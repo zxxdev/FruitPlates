@@ -48,6 +48,16 @@ function FP:SaveRoundedBorderColor(health, r, g, b)
     c.r, c.g, c.b = r, g, b
 end
 
+-- The Default button: forget the saved colour, which brings back the
+-- original gold art.
+function FP:ResetRoundedBorderColor(health)
+    if health then health.borderColor = nil end
+end
+
+function FP:IsRoundedBorderDefault(health)
+    return not (health and health.borderColor)
+end
+
 -- Part of the healthbar and castbar layout keys, so a new tint reaches the
 -- plates through the same path as any other layout change.
 function FP:GetRoundedBorderKey(color)

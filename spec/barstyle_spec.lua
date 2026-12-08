@@ -155,6 +155,16 @@ describe("SaveRoundedBorderColor", function()
         assert.is_nil(health.borderColor)
     end)
 
+    it("brings back the original gold art with the Default button", function()
+        local health = {borderColor = {r = 1, g = 1, b = 1}}
+        assert.is_false(FP:IsRoundedBorderDefault(health))
+
+        FP:ResetRoundedBorderColor(health)
+
+        assert.is_true(FP:IsRoundedBorderDefault(health))
+        assert.same({1, 1, 1, true}, {FP:GetRoundedBorderColor(health.borderColor)})
+    end)
+
     it("saves any other colour, white and black included", function()
         local health = {}
         FP:SaveRoundedBorderColor(health, 1, 1, 1)
