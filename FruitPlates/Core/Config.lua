@@ -1089,7 +1089,7 @@ function Config:BuildGeneral()
         function(v) FP.db.nameplates.hitboxPadding = v end)
 
     self:CreateSlider(p, "Plate Hit Height", "Empty hover and click space below each plate and its cast bar, in pixels. At 0 the area stops at the bottom edge.", 300, -515, 0, 40, 1,
-        function() return tonumber(FP.db.nameplates.hitboxHeight) or 28 end,
+        function() return tonumber(FP.db.nameplates.hitboxHeight) or 0 end,
         function(v) FP.db.nameplates.hitboxHeight = v end)
 
     self:CreateDescription(p, "FruitPlates is heavily focused on the |cff36f0b0arena environment|r. Most features rely on trusted unit tokens: arena1-5, arenapets, target, focus, and party/raid members. Due to 3.3.5a client limitations, open-world detection is more limited and usually depends on target, focus, mouseover, or party/raid data.", 22, -609, 560, 11)

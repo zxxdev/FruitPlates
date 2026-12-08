@@ -60,6 +60,21 @@ describe("SetSize", function()
         assert.equal(1 + 10 + 1 + 6, plate.height)
     end)
 
+    it("adds no tail when none is saved, so the plate below keeps its hover", function()
+        NP.db.hitboxHeight = nil
+
+        NP:SetSize(plate)
+
+        assert.equal(1 + 10 + 1, plate.height)
+    end)
+
+    it("ships with no tail and the padding at 4", function()
+        assert(loadfile("FruitPlates/Settings/Defaults.lua"))("FruitPlates", {})
+
+        assert.equal(0, FP.Defaults.nameplates.hitboxHeight)
+        assert.equal(4, FP.Defaults.nameplates.hitboxPadding)
+    end)
+
     it("reaches the bottom of the castbar, gap included", function()
         NP.db.units.ENEMY_PLAYER.castbar = {enable = true, width = 100, height = 10, yOffset = -4}
 

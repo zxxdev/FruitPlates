@@ -1643,7 +1643,7 @@ function NP:SetSize(plate)
     -- takes your target's hover too: the target is drawn above every plate,
     -- but its box cannot be raised (that triggers client frame gaps).
     local hitHeight = tonumber(self.db.hitboxHeight)
-    if not hitHeight then hitHeight = HIT_HEIGHT_BASELINE end
+    if not hitHeight then hitHeight = 0 end
     if hitHeight < 0 then hitHeight = 0 end
     if hitHeight > 40 then hitHeight = 40 end
 
