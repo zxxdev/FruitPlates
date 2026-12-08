@@ -961,10 +961,7 @@ function Config:GetBorderColorForPicker(health)
 end
 
 function Config:SetBorderColor(health, r, g, b)
-    if not health then return end
-    health.borderColor = health.borderColor or {}
-    local c = health.borderColor
-    c.r, c.g, c.b = r, g, b
+    FP:SaveRoundedBorderColor(health, r, g, b)
 end
 
 function Config:EnsureMouseoverHighlightDB()
