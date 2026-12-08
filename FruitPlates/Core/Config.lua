@@ -807,25 +807,32 @@ function Config:CreateColorPicker(parent, label, desc, x, y, getColor, setColor,
         if isDisabled and isDisabled() then return end
 
         local c = GetSafeColor()
+        -- Kept here rather than read back from the client on Cancel: in game,
+        -- Cancel left the colour the picker last showed, not the one it was
+        -- opened with.
+        local old = {r = c.r, g = c.g, b = c.b}
+        local open = true
         ColorPickerFrame:Hide()
         Config.colorPickerOwner = swatch
         ColorPickerFrame.func = function()
+            -- Only a colour picked while the picker is up counts: not one the
+            -- client reports as it closes, nor one after Cancel.
+            if not open or not ColorPickerFrame:IsShown() then return end
             local r, g, b = ColorPickerFrame:GetColorRGB()
             setColor(r, g, b)
             UpdateVisual()
             Config:RefreshPlates()
         end
         Config.colorPickerFunc = ColorPickerFrame.func
-        ColorPickerFrame.cancelFunc = function(previous)
-            if previous then
-                setColor(previous.r, previous.g, previous.b)
-                UpdateVisual()
-                Config:RefreshPlates()
-            end
+        ColorPickerFrame.cancelFunc = function()
+            open = false
+            setColor(old.r, old.g, old.b)
+            UpdateVisual()
+            Config:RefreshPlates()
         end
         ColorPickerFrame.hasOpacity = false
         ColorPickerFrame.opacityFunc = nil
-        ColorPickerFrame.previousValues = {r = c.r, g = c.g, b = c.b}
+        ColorPickerFrame.previousValues = {r = old.r, g = old.g, b = old.b}
         ColorPickerFrame:SetColorRGB(c.r, c.g, c.b)
         ColorPickerFrame:Show()
     end)
