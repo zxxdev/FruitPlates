@@ -79,6 +79,19 @@ function FP:CleanupAurasDB()
 end
 
 
+-- 0.9.8d-fork.1 shipped Plate Hit Height at 28, and MergeDefaults wrote that
+-- into every profile, chosen or not. 28 px of empty room under a plate hands
+-- its hover to the plate above, so it is taken down to the new default once.
+-- The version is not in the defaults: MergeDefaults would write it first and
+-- the migration would never run.
+function FP:MigrateHitboxDB()
+    local nameplates = self.db and self.db.nameplates
+    if not nameplates then return end
+    if (tonumber(nameplates.hitboxVersion) or 0) >= 1 then return end
+    if tonumber(nameplates.hitboxHeight) == 28 then nameplates.hitboxHeight = 0 end
+    nameplates.hitboxVersion = 1
+end
+
 function FP:MigrateMouseoverHighlightDB()
     local nameplates = self.db and self.db.nameplates
     if not nameplates then return end
@@ -159,6 +172,7 @@ function FP:InitializeDatabase()
     FruitPlatesDB.profile = self:MergeDefaults(self.Defaults, FruitPlatesDB.profile)
     self.db = FruitPlatesDB.profile
     self:MigrateMouseoverHighlightDB()
+    self:MigrateHitboxDB()
     self:CleanupAurasDB()
     if self.CompileAuraRules then self:CompileAuraRules() end
     self:NormalizeHealthbarStatusbarDB()

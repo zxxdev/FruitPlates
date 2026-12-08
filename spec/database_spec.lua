@@ -43,6 +43,27 @@ describe("MigrateMouseoverHighlightDB", function()
         assert.equal("BOX", mouseover.mode)
     end)
 
+    it("takes the 28 px that 0.9.8d-fork.1 wrote into every profile down to 0, once", function()
+        FP.db = {nameplates = {hitboxHeight = 28}}
+
+        FP:MigrateHitboxDB()
+        assert.equal(0, FP.db.nameplates.hitboxHeight)
+        assert.equal(1, FP.db.nameplates.hitboxVersion)
+
+        -- Chosen again after the update: kept.
+        FP.db.nameplates.hitboxHeight = 28
+        FP:MigrateHitboxDB()
+        assert.equal(28, FP.db.nameplates.hitboxHeight)
+    end)
+
+    it("keeps any other Plate Hit Height a profile saved", function()
+        FP.db = {nameplates = {hitboxHeight = 6}}
+
+        FP:MigrateHitboxDB()
+
+        assert.equal(6, FP.db.nameplates.hitboxHeight)
+    end)
+
     it("adds the styles to a profile from the first hover build, keeping its choices", function()
         local mouseover = profile({enable = false, alpha = 0.7, hoverMigrated = true})
 
