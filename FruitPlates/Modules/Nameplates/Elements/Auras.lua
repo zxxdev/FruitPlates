@@ -184,7 +184,7 @@ local function AddAuraRecord(records, pool, frame, unit, db, auraType, index)
     if db.hidePermanent ~= false and duration == 0 then return true end
 
     local mine = caster == "player"
-    local priorityEntry = FP.AuraRules[spellID]
+    local priorityEntry = FP:FindAuraRule(spellID, name)
 
     if priorityEntry and (priorityEntry.group == "blacklist" or priorityEntry.group == "hidden") then return true end
     if priorityEntry and priorityEntry.onlyMine == true and not mine then return true end

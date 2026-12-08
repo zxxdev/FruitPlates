@@ -64,6 +64,26 @@ function FP:CompileAuraRules()
         end
     end
     self.AuraRules = result
+    -- The list names one rank per spell (Frostbolt is 116, rank 1), but the
+    -- client reports the rank that was cast (42842 at level 80). Every rank
+    -- shares the name, so the rule of a shown spell also covers its other
+    -- ranks. The lowest ID decides when two rules share a name. A hidden or
+    -- blocked spell lends its rule to no other rank.
+    local byName, owner = {}, {}
+    for id, rule in pairs(result) do
+        local name = groups[rule.group] and GetSpellInfo(id)
+        if name and (not owner[name] or id < owner[name]) then
+            owner[name] = id
+            byName[name] = rule
+        end
+    end
+    self.AuraRulesByName = byName
+end
+-- The rule for an aura the client reports: its exact ID first, then its name.
+function FP:FindAuraRule(id, name)
+    local rule = self.AuraRules and self.AuraRules[id]
+    if rule then return rule end
+    return name and self.AuraRulesByName and self.AuraRulesByName[name] or nil
 end
 function FP:EditAuraRules(ids, changes)
     local manager, db = database()
