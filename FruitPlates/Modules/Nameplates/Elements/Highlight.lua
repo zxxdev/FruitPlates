@@ -27,10 +27,10 @@ end
 -- winner is resolved once per frame across every visible plate at the same time.
 --
 -- Priority: the client's own highlight region wins, because that is literally
--- the plate a click would hit. When it is unavailable -- FruitPlates hides it
--- for visual cleanup, so it blinks out for a frame at a time -- the cursor box
--- test takes over, and the plate already being shown is kept rather than
--- jumping to a neighbour that happens to be marginally closer.
+-- the plate a click would hit. FruitPlates keeps that region shown at alpha 0,
+-- so it can still be read. When it gives no answer for a frame or two, the
+-- cursor box test takes over, and the plate already being shown is kept
+-- rather than jumping to a neighbour that happens to be marginally closer.
 local hoverFrame
 local hoverStamp
 local hoverHeldUntil = 0
@@ -102,6 +102,27 @@ local function CursorDistanceToPlate(frame, rawX, rawY)
     return dx * dx + dy * dy
 end
 
+-- True when the cursor is on the game world, where plates live, and not on
+-- the interface: an action bar, the chat or a unit frame. Plates are drawn
+-- under WorldFrame and the interface under UIParent, so the frame that has
+-- the mouse tells which. Over a unit frame there is a mouseover unit but no
+-- plate under the cursor, and the box test would otherwise measure every
+-- plate each frame and could light one hidden behind that frame.
+local MAX_FOCUS_DEPTH = 8
+
+local function CursorOnWorld()
+    if not GetMouseFocus then return true end
+    local focus = GetMouseFocus()
+    local depth = 0
+    while focus and depth < MAX_FOCUS_DEPTH do
+        if focus == WorldFrame then return true end
+        focus = focus.GetParent and focus:GetParent() or nil
+        depth = depth + 1
+    end
+    -- Nothing under the cursor takes the mouse: that is the world too.
+    return depth == 0
+end
+
 local function ResolveHoverFrame(module)
     -- GetTime is fixed for the whole frame, so this runs once no matter how many
     -- plates ask or how many times Update_Highlight is called.
@@ -110,8 +131,9 @@ local function ResolveHoverFrame(module)
     hoverStamp = now
 
     local plates = module.VisiblePlates
-    if not plates then
+    if not plates or not CursorOnWorld() then
         hoverFrame = nil
+        hoverHeldUntil = 0
         return nil
     end
 

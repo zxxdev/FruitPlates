@@ -42,6 +42,61 @@ describe("Update_Highlight", function()
         NP.VisiblePlates = {[frame] = true}
     end)
 
+    after_each(function()
+        _G.GetMouseFocus = nil
+        _G.UIParent = nil
+    end)
+
+    it("measures nothing while the cursor is on the interface", function()
+        -- A unit frame under the cursor sets a mouseover unit, but no plate is
+        -- there, and the plate behind it must not light up.
+        client.units.mouseover = {name = "Jaina", guid = "0x02", reaction = 2, player = 1}
+        _G.UIParent = widget()
+        local unitFrame = widget()
+        unitFrame.GetParent = function() return _G.UIParent end
+        _G.GetMouseFocus = function() return unitFrame end
+        frame.oldHighlight.shown = true
+
+        NP:Update_Highlight(frame)
+
+        assert.is_nil(frame.isHovered)
+        assert.is_nil(plate.calls.rect)
+    end)
+
+    it("leaves your target alone while the cursor is on the interface over it", function()
+        _G.UIParent = widget()
+        local actionBar = widget()
+        actionBar.GetParent = function() return _G.UIParent end
+        _G.GetMouseFocus = function() return actionBar end
+        frame.isTarget = true
+        plate.IsMouseOver = function() return true end
+
+        NP:Update_Highlight(frame)
+
+        assert.is_nil(frame.isHovered)
+    end)
+
+    it("measures the plates while the cursor is on the world", function()
+        client.units.mouseover = {name = "Jaina", guid = "0x02", reaction = 2, player = 1}
+        local nativePlate = widget()
+        nativePlate.GetParent = function() return _G.WorldFrame end
+        _G.GetMouseFocus = function() return nativePlate end
+
+        NP:Update_Highlight(frame)
+
+        assert.is_true((plate.calls.rect or 0) > 0)
+    end)
+
+    it("highlights your target with the world itself under the cursor", function()
+        _G.GetMouseFocus = function() return _G.WorldFrame end
+        frame.isTarget = true
+        plate.IsMouseOver = function() return true end
+
+        NP:Update_Highlight(frame)
+
+        assert.is_true(frame.isHovered)
+    end)
+
     it("does not search the plates while the cursor is on no unit", function()
         local reads = 0
         frame.oldHighlight.IsShown = function(self)
