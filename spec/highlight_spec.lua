@@ -45,6 +45,7 @@ describe("Update_Highlight", function()
     after_each(function()
         _G.GetMouseFocus = nil
         _G.UIParent = nil
+        _G.GetCursorPosition = nil
     end)
 
     it("measures nothing while the cursor is on the interface", function()
@@ -160,6 +161,53 @@ describe("Update_Highlight", function()
 
         assert.is_nil(frame.isHovered)
         assert.is_false(hl.HoverHealthBox.shown)
+    end)
+
+    it("keeps the client's highlight shown when the plate's native parts are hidden", function()
+        -- Only the highlight region matters here.
+        NP.SuppressNativeThreat = function() end
+        NP.MakeNativeSensorInvisible = function() end
+        frame.oldHighlight.shown = true
+        frame.oldHighlight.alpha = 1
+
+        NP:HideNativePlateParts(frame, true)
+
+        assert.is_true(frame.oldHighlight.shown)
+        assert.equal(0, frame.oldHighlight.alpha)
+    end)
+
+    it("picks the plate whose bar is nearer the cursor when two boxes overlap", function()
+        local function rect(w, left, right, top, bottom)
+            w.GetLeft = function() return left end
+            w.GetRight = function() return right end
+            w.GetTop = function() return top end
+            w.GetBottom = function() return bottom end
+            w.GetEffectiveScale = function() return 1 end
+            return w
+        end
+        local function plateAt(top)
+            local f = widget({
+                shown = true,
+                UnitType = "ENEMY_PLAYER",
+                Health = rect(widget({shown = true}), 0, 100, top, top - 10),
+                Highlight = hl,
+                oldHighlight = widget({shown = false, alpha = 0}),
+            })
+            local raw = rect(widget(), 0, 100, top, top - 30)
+            f.GetParent = function() return raw end
+            return f
+        end
+        -- Two boxes 30 tall, 20 apart: the cursor at y = 75 is in both.
+        local upper, lower = plateAt(100), plateAt(80)
+        NP.VisiblePlates = {[upper] = true, [lower] = true}
+        client.units.mouseover = {name = "Jaina", guid = "0x02", reaction = 2, player = 1}
+        _G.GetCursorPosition = function() return 50, 75 end
+
+        NP:Update_Highlight(upper)
+        NP:Update_Highlight(lower)
+
+        assert.is_true(lower.isHovered)
+        assert.is_nil(upper.isHovered)
     end)
 
     it("keeps the client's highlight shown, only invisible, so it can still tell the hovered plate", function()
