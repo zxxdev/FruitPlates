@@ -660,7 +660,8 @@ end
 
 -- reset, optional: a Default button after the RGB boxes. A table with
 -- isDefault() (true when there is nothing to reset), apply(), and the
--- tooltip lines text and doneText (shown when already at the default).
+-- tooltip lines text and doneText (strings or functions; doneText is shown
+-- when already at the default).
 function Config:CreateColorPicker(parent, label, desc, x, y, getColor, setColor, isDisabled, reset)
     local fs = Font(parent, label, "GameFontNormal", 11)
     fs:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
@@ -748,7 +749,9 @@ function Config:CreateColorPicker(parent, label, desc, x, y, getColor, setColor,
         if not resetButton or not GameTooltip or (isDisabled and isDisabled()) then return end
         GameTooltip:SetOwner(resetButton, "ANCHOR_RIGHT")
         GameTooltip:AddLine("Default", 1, 1, 1)
-        GameTooltip:AddLine(reset.isDefault() and reset.doneText or reset.text, 0.78, 0.78, 0.78)
+        local line = reset.isDefault() and reset.doneText or reset.text
+        if type(line) == "function" then line = line() end
+        GameTooltip:AddLine(line, 0.78, 0.78, 0.78)
         GameTooltip:Show()
     end
 
@@ -1049,18 +1052,16 @@ function Config:FamilyFromPlateGroup(group)
     return "npc"
 end
 
--- What the Border Color swatch shows. Nothing saved is the shipped gold art,
--- shown as its gold; it stays unsaved until a colour is picked, so opening
--- the page never turns a plate's gold into a tint.
+-- What the Border Color swatch shows for the plate's style. Nothing saved is
+-- the style's original border, shown in its colour; it stays unsaved until a
+-- colour is picked, so opening the page never turns it into a tint.
 function Config:GetBorderColorForPicker(health)
-    local c = health and health.borderColor
-    local gold = FP.ROUNDED_BORDER_GOLD
-    if not c then return {r = gold.r, g = gold.g, b = gold.b} end
-    return c
+    local style = health and health.style
+    return FP:GetSavedBorderColor(health, style) or FP:GetDefaultBorderColor(style)
 end
 
 function Config:SetBorderColor(health, r, g, b)
-    FP:SaveRoundedBorderColor(health, r, g, b)
+    FP:SaveBorderColor(health, health and health.style, r, g, b)
 end
 
 function Config:EnsureMouseoverHighlightDB()
@@ -1303,6 +1304,7 @@ end
 
 function Config:CreateHealthStyleControls(p, group, y)
     local function first() return self:GetUnitDB(group).health end
+    local borderPicker
     self:CreateDropdown(p, "Nameplate Style", nil, 300, y, 190, NAMEPLATE_STYLES,
         function() return FP:GetBarStyle(first().style) end,
         function(v)
@@ -1310,23 +1312,28 @@ function Config:CreateHealthStyleControls(p, group, y)
             if p.tabRefresh then
                 for i = 1, #p.tabRefresh do p.tabRefresh[i]() end
             end
+            -- Each style has its own colour: show the new style's.
+            if borderPicker then borderPicker:Refresh() end
         end)
 
-    -- The Rounded styles draw a gold border; this colours it. Classic has no
-    -- such border, so the picker is off there.
-    self:CreateColorPicker(p, "Border Color", nil, 300, y - 70,
+    -- The colour of the border the style draws: the Rounded styles' gold art
+    -- or Classic's 1 px black line. Each style keeps its own.
+    local function original()
+        return FP:GetBarStyle(first().style) == "CLASSIC" and "black" or "gold"
+    end
+    borderPicker = self:CreateColorPicker(p, "Border Color", nil, 300, y - 70,
         function() return self:GetBorderColorForPicker(first()) end,
         function(r, g, b)
             self:ForEachUnit(group, function(db) self:SetBorderColor(db.health, r, g, b) end)
         end,
-        function() return FP:GetBarStyle(first().style) == "CLASSIC" end,
+        nil,
         {
-            isDefault = function() return FP:IsRoundedBorderDefault(first()) end,
+            isDefault = function() return FP:IsBorderDefault(first(), first().style) end,
             apply = function()
-                self:ForEachUnit(group, function(db) FP:ResetRoundedBorderColor(db.health) end)
+                self:ForEachUnit(group, function(db) FP:ResetBorderColor(db.health, db.health.style) end)
             end,
-            text = "Restore the original gold border.",
-            doneText = "Already using the original gold border.",
+            text = function() return "Restore the original " .. original() .. " border." end,
+            doneText = function() return "Already using the original " .. original() .. " border." end,
         })
 end
 

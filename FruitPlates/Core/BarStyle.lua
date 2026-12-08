@@ -30,40 +30,62 @@ function FP:GetRoundedBorderColor(color)
     return tonumber(color.r) or 1, tonumber(color.g) or 1, tonumber(color.b) or 1, false
 end
 
--- Saves the colour the Border Color picker hands back. The shipped gold is
--- saved as nothing, so it stays the original art: cancelling the picker hands
--- back the gold it was opened with, and the client may round it on the way.
-local GOLD_MARGIN = 0.005
+-- Each style keeps its own border colour, saved per plate type with the
+-- healthbar: the Rounded styles in borderColor, Classic in classicBorderColor.
+-- Nothing saved is the style's original border: the gold art, or Classic's
+-- 1 px line in the addon's border colour (black).
+local function BorderField(self, style)
+    return self:GetBarStyle(style) == "CLASSIC" and "classicBorderColor" or "borderColor"
+end
 
-function FP:SaveRoundedBorderColor(health, r, g, b)
-    if not health then return end
+function FP:GetDefaultBorderColor(style)
+    if self:GetBarStyle(style) == "CLASSIC" then
+        local c = self.media and self.media.bordercolor or {0, 0, 0, 1}
+        return {r = c[1] or 0, g = c[2] or 0, b = c[3] or 0}
+    end
     local gold = self.ROUNDED_BORDER_GOLD
-    if math.abs(r - gold.r) <= GOLD_MARGIN and math.abs(g - gold.g) <= GOLD_MARGIN
-        and math.abs(b - gold.b) <= GOLD_MARGIN then
-        health.borderColor = nil
+    return {r = gold.r, g = gold.g, b = gold.b}
+end
+
+function FP:GetSavedBorderColor(health, style)
+    return health and health[BorderField(self, style)]
+end
+
+-- Saves the colour the Border Color picker hands back. The style's original
+-- colour is saved as nothing, so it stays the original border: cancelling the
+-- picker hands back the colour it was opened with, and the client may round
+-- it on the way.
+local DEFAULT_MARGIN = 0.005
+
+function FP:SaveBorderColor(health, style, r, g, b)
+    if not health then return end
+    local field = BorderField(self, style)
+    local d = self:GetDefaultBorderColor(style)
+    if math.abs(r - d.r) <= DEFAULT_MARGIN and math.abs(g - d.g) <= DEFAULT_MARGIN
+        and math.abs(b - d.b) <= DEFAULT_MARGIN then
+        health[field] = nil
         return
     end
-    health.borderColor = health.borderColor or {}
-    local c = health.borderColor
+    health[field] = health[field] or {}
+    local c = health[field]
     c.r, c.g, c.b = r, g, b
 end
 
--- The Default button: forget the saved colour, which brings back the
--- original gold art.
-function FP:ResetRoundedBorderColor(health)
-    if health then health.borderColor = nil end
+-- The Default button: forget the style's saved colour, which brings back
+-- its original border.
+function FP:ResetBorderColor(health, style)
+    if health then health[BorderField(self, style)] = nil end
 end
 
-function FP:IsRoundedBorderDefault(health)
-    return not (health and health.borderColor)
+function FP:IsBorderDefault(health, style)
+    return self:GetSavedBorderColor(health, style) == nil
 end
 
 -- Part of the healthbar and castbar layout keys, so a new tint reaches the
 -- plates through the same path as any other layout change.
-function FP:GetRoundedBorderKey(color)
-    local r, g, b, shipped = self:GetRoundedBorderColor(color)
-    if shipped then return "gold" end
-    return tostring(r) .. "," .. tostring(g) .. "," .. tostring(b)
+function FP:GetBorderKey(color)
+    if not color then return "default" end
+    return tostring(color.r) .. "," .. tostring(color.g) .. "," .. tostring(color.b)
 end
 
 -- Keep the original saved key for the shadowed style.
@@ -107,11 +129,23 @@ end
 function FP:ApplyBarStyle(bar, style, castbar, borderColor)
     style = self:GetBarStyle(style)
     if style == "CLASSIC" then
-        if not bar._fruitplatesRounded then return end
-        for i = 1, 3 do bar._fruitplatesRoundedBorder[i]:Hide() end
-        SetClassicBorder(bar, true)
-        bar._fruitplatesRounded = nil
-        bar._fruitplatesBarStyle = nil
+        if bar._fruitplatesRounded then
+            for i = 1, 3 do bar._fruitplatesRoundedBorder[i]:Hide() end
+            SetClassicBorder(bar, true)
+            bar._fruitplatesRounded = nil
+            bar._fruitplatesBarStyle = nil
+        end
+        -- The 1 px line: the saved Classic colour, or the addon's border
+        -- colour it was drawn with. Sent only when it changes.
+        local d = self:GetDefaultBorderColor("CLASSIC")
+        local r, g, b = d.r, d.g, d.b
+        if borderColor then
+            r, g, b = tonumber(borderColor.r) or r, tonumber(borderColor.g) or g, tonumber(borderColor.b) or b
+        end
+        if bar._fruitplatesClassicR ~= r or bar._fruitplatesClassicG ~= g or bar._fruitplatesClassicB ~= b then
+            self:SetBorderColor(bar, r, g, b, 1)
+            bar._fruitplatesClassicR, bar._fruitplatesClassicG, bar._fruitplatesClassicB = r, g, b
+        end
         return
     end
 

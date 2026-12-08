@@ -334,7 +334,7 @@ function NP:Configure_HealthBar(frame)
         .. (textEnabled and (textDB.font or "") or "") .. "|"
         .. tostring(textEnabled and (textDB.fontSize or 10) or "") .. "|"
         .. tostring(tr) .. "|" .. tostring(tg) .. "|" .. tostring(tb)
-        .. "|" .. (style ~= "CLASSIC" and FP:GetRoundedBorderKey(db.borderColor) or "")
+        .. "|" .. FP:GetBorderKey(FP:GetSavedBorderColor(db, style))
         .. "|" .. tostring(outlineEnabled) .. "|" .. tostring(thickness)
         .. "|" .. tostring(or_) .. "|" .. tostring(og) .. "|" .. tostring(ob)
 
@@ -347,8 +347,8 @@ function NP:Configure_HealthBar(frame)
         healthBar._fruitplatesConfigKey = key
         healthBar._fruitplatesOutlineT = nil
         -- The castbar follows the healthbar's style, and its tint with it.
-        healthBar._fruitplatesBorderColor = db.borderColor
-        FP:ApplyBarStyle(healthBar, style, false, db.borderColor)
+        healthBar._fruitplatesBorderColor = FP:GetSavedBorderColor(db, style)
+        FP:ApplyBarStyle(healthBar, style, false, healthBar._fruitplatesBorderColor)
 
         local text = healthBar.Text
         text._fruitplatesValue, text._fruitplatesMaximum = nil, nil
