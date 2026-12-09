@@ -2,6 +2,12 @@
 
 Changes in this fork of [FruitPlates](https://github.com/Fruitdealer1337/FruitPlates) by Fruitdealer1337.
 
+## Unreleased
+
+### Changed
+
+- Listed in a "Zxx" group by addon managers that read `## X-Part-Of` from the .toc, such as ACP. The folder and the saved settings keep their names.
+
 ## 1.0.0-fork.1
 
 Based on FruitPlates 1.0.0, as of the author's v1.0.0-AuraHotfix. The folder and the saved variables keep their names. Coming from 0.9.8d-fork.1, check your settings after updating: 1.0.0 reorganised them.
