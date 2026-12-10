@@ -383,6 +383,7 @@ FP.Defaults = {
                         font = "Default",
                         fontSize = 9,
                         format = "PERCENT_NUMBER",
+                        visibility = "ALL",
                         outline = {
                             color = { b = 0, g = 0, r = 0 },
                             enable = false,
@@ -480,6 +481,7 @@ FP.Defaults = {
                         font = "Default",
                         fontSize = 10,
                         format = "CURRENT_PERCENT",
+                        visibility = "ALL",
                         outline = {
                             color = { b = 0, g = 0, r = 0 },
                             enable = false,
@@ -577,6 +579,7 @@ FP.Defaults = {
                         font = "Default",
                         fontSize = 9,
                         format = "PERCENT_NUMBER",
+                        visibility = "ALL",
                         outline = {
                             color = { b = 0, g = 0, r = 0 },
                             enable = true,
@@ -674,6 +677,7 @@ FP.Defaults = {
                         font = "Default",
                         fontSize = 9,
                         format = "PERCENT_NUMBER",
+                        visibility = "ALL",
                         outline = {
                             color = { b = 0, g = 0, r = 0 },
                             enable = false,
@@ -771,6 +775,7 @@ FP.Defaults = {
                         font = "Default",
                         fontSize = 10,
                         format = "CURRENT_PERCENT",
+                        visibility = "ALL",
                         outline = {
                             color = { b = 0, g = 0, r = 0 },
                             enable = false,
@@ -868,6 +873,7 @@ FP.Defaults = {
                         font = "Default",
                         fontSize = 9,
                         format = "PERCENT_NUMBER",
+                        visibility = "ALL",
                         outline = {
                             color = { b = 0, g = 0, r = 0 },
                             enable = true,
