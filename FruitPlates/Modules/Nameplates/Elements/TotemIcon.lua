@@ -422,7 +422,7 @@ function NP:Update_TotemIcon(frame, info)
 
     -- The stock plate remains the click target under the passive totem texture.
     local rawPlate = frame:GetParent()
-    if rawPlate and rawPlate.SetAlpha and (not rawPlate.GetAlpha or rawPlate:GetAlpha() ~= 1) then rawPlate:SetAlpha(1) end
+    self:SetNativePlateAlpha(rawPlate)
 
     if mode == "HIDDEN" then
         self:HideTotemPlateElements(frame)
