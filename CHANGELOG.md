@@ -2,12 +2,14 @@
 
 Changes in this fork of [FruitPlates](https://github.com/Fruitdealer1337/FruitPlates) by Fruitdealer1337.
 
-## 1.0.0-fork.2
+## 1.0.1-fork.1
 
-Based on FruitPlates 1.0.0, as of the author's v1.0.0-FAQ.
+Based on the author's FruitPlates 1.0.1 (v1.0.1).
 
 ### Added
 
+- From the author's 1.0.1: a Visibility choice in Health Text Settings, to show the health text on all plates, on your current target only, or not at all. Every plate type starts on All Nameplates, so saved profiles look the same as before.
+- From the author's 1.0.1: the Texture choices show a preview of each statusbar in a scrolling list.
 - The author's Help & Support page in `/fp`, from v1.0.0-FAQ: frequently asked questions and the author's contact fields, unchanged.
 
 ### Fixed
