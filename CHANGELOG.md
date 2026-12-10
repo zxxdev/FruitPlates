@@ -2,10 +2,17 @@
 
 Changes in this fork of [FruitPlates](https://github.com/Fruitdealer1337/FruitPlates) by Fruitdealer1337.
 
-## Unreleased
+## 1.0.0-fork.2
+
+Based on FruitPlates 1.0.0, as of the author's v1.0.0-FAQ.
+
+### Added
+
+- The author's Help & Support page in `/fp`, from v1.0.0-FAQ: frequently asked questions and the author's contact fields, unchanged.
 
 ### Fixed
 
+- Same-named plates no longer flicker between target and non-target styling while you hold a target, totem plates included. 0.9.8d-fork.1 had fixed it, but the fix was lost with 1.0.0. While you hold a target the client dims every other plate and leaves the target at full alpha; the addon now puts plates back to full with 0.99, and never takes a 0.99 it reads back for the client's own full alpha. The totem icons and the plate layout write it the same way.
 - Every rank of a listed aura shows. The list names one rank per spell, often rank 1, and the client reports the rank that was cast, so a level 80 Frostbolt (42842), Polymorph or Frost Shock cast by someone else showed nothing. An aura whose ID has no rule now takes the rule of a listed spell with the same name. Rules set for an exact ID still win, and a spell hidden or removed in the aura manager lends its rule to no other rank.
 
 ### Changed
