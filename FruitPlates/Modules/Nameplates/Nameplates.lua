@@ -84,6 +84,15 @@ local function SetAlphaIfChanged(object, alpha)
     end
 end
 
+-- The alpha the addon writes for "full" on a Blizzard plate while you hold a
+-- target: the client never uses it, so reading it back means it is ours.
+local NATIVE_PLATE_ALPHA = 0.99
+local NATIVE_ALPHA_EPSILON = 0.002
+
+local function IsOwnPlateAlpha(alpha)
+    return alpha ~= nil and math.abs(alpha - NATIVE_PLATE_ALPHA) <= NATIVE_ALPHA_EPSILON
+end
+
 local function SetWidthIfChanged(object, width)
     if object and object.SetWidth and (not object.GetWidth or object:GetWidth() ~= width) then
         object:SetWidth(width)
@@ -1573,7 +1582,7 @@ function NP:SetSize(plate)
     -- remain clickable underneath. If the totem is selected, make the raw plate's
     -- clickable box match the icon. If the totem is known but unchecked, collapse it.
     if unitFrame.isTotemPlate and self.db and self.db.totems and self.db.totems.enable == false then
-        SetAlphaIfChanged(plate, 1)
+        self:SetNativePlateAlpha(plate)
         SetWidthIfChanged(plate, 0.001)
         SetHeightIfChanged(plate, 0.001)
         -- A plate recycled from an ordinary unit may still carry a shift.
@@ -1583,7 +1592,7 @@ function NP:SetSize(plate)
     end
 
     if unitFrame.isTotemPlate and self.db and self.db.totems and self.db.totems.enable ~= false then
-        SetAlphaIfChanged(plate, 1)
+        self:SetNativePlateAlpha(plate)
 
         local mode = self.db.totems.displayMode or (self.db.totems.enable == true and "ICONS" or "NAMEPLATES")
         if unitFrame.showTotemIcon then
@@ -1661,7 +1670,7 @@ function NP:SetSize(plate)
     local shippedHeight = barHeight + castHeight + HIT_HEIGHT_BASELINE
 
     -- A plate recycled from totem-icon mode needs its full alpha back.
-    SetAlphaIfChanged(plate, 1)
+    self:SetNativePlateAlpha(plate)
 
     local topShift = 0
 
@@ -2089,20 +2098,52 @@ function NP:SetMouseoverFrame(frame)
     end
 end
 
+--- Records the alpha the client gave the Blizzard plate, then puts the plate
+--- back to full. While you hold a target the client dims every other plate
+--- on every frame and leaves the target at full alpha, so that alpha is how a
+--- same-named NPC's plate is told from the target's. Full is written as 0.99
+--- (NATIVE_PLATE_ALPHA) and a 0.99 read back is not recorded: otherwise a
+--- plate the client had not dimmed again yet would read as the target, and
+--- same-named plates would flicker between target and non-target.
+function NP:SampleNativePlateAlpha(frame, targetHeld)
+    local parent = frame:GetParent()
+    local raw = parent and parent.GetAlpha and parent:GetAlpha()
+    if raw == nil then
+        frame.parentAlpha = nil
+    elseif not IsOwnPlateAlpha(raw) then
+        frame.parentAlpha = raw
+    end
+
+    if parent and parent.SetAlpha then
+        if targetHeld then
+            if not IsOwnPlateAlpha(raw) then parent:SetAlpha(NATIVE_PLATE_ALPHA) end
+        elseif IsOwnPlateAlpha(raw) then
+            -- Target dropped: hand the plate back at full alpha.
+            parent:SetAlpha(1)
+        end
+    end
+end
+
+--- Full alpha for a Blizzard plate written outside the visual update (totem
+--- icons, layout): the 0.99 marker while you hold a target, so it is not
+--- read back as the client's, and 1 otherwise.
+function NP:SetNativePlateAlpha(plate, targetHeld)
+    if not plate or not plate.SetAlpha then return end
+    if targetHeld == nil then targetHeld = hasTarget end
+    local current = plate.GetAlpha and plate:GetAlpha()
+    if targetHeld then
+        if not IsOwnPlateAlpha(current) then plate:SetAlpha(NATIVE_PLATE_ALPHA) end
+    elseif current ~= 1 then
+        plate:SetAlpha(1)
+    end
+end
+
 function NP:UpdateVisiblePlate(frame)
     if not frame or not frame:IsShown() then return end
     self:BumpPerf("visibleUpdates")
 
     local parent = frame:GetParent()
-    if parent and parent.GetAlpha then
-        frame.parentAlpha = parent:GetAlpha()
-    else
-        frame.parentAlpha = nil
-    end
-
-    if hasTarget and parent and parent.SetAlpha then
-        parent:SetAlpha(1)
-    end
+    self:SampleNativePlateAlpha(frame, hasTarget)
 
     self:HideNativePlateParts(frame)
     self:Update_Health(frame)
