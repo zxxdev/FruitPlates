@@ -1997,6 +1997,7 @@ function NP:SetTargetFrame(frame)
     end
 
     if wasTarget ~= frame.isTarget then
+        if frame.Health and frame.Health._fruitplatesHealthTextTargetOnly then self:Update_HealthText(frame) end
         if frame.isTotemPlate and self:GetTotemInfoByName(frame.UnitName) then self:Update_TotemIcon(frame) end
         self:SetPlateFrameLevel(frame, frame.isTarget)
         self:Update_Highlight(frame)
@@ -2544,6 +2545,7 @@ function NP:RefreshTargetHighlightsNow()
             end
 
             if wasTarget ~= isTarget then
+                if frame.Health and frame.Health._fruitplatesHealthTextTargetOnly then self:Update_HealthText(frame) end
                 if frame.isTotemPlate and self:GetTotemInfoByName(frame.UnitName) then self:Update_TotemIcon(frame) end
                 self:SetPlateFrameLevel(frame, isTarget)
                 self:Update_Highlight(frame)
