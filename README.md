@@ -1,17 +1,15 @@
 # FruitPlates
 
-> **This is an unofficial fork.** FruitPlates is made by [Fruitdealer1337](https://github.com/Fruitdealer1337/FruitPlates), and the addon is theirs. This fork is FruitPlates 1.0.1 with a few changes: less work per frame when many plates are on screen, a highlight on the plate under the cursor and a colour for the plate border. Report problems with this fork [here](https://github.com/zxxdev/FruitPlates/issues), not to the original author.
+> **This is an unofficial fork, for World of Warcraft 3.3.5a (Wrath of the Lich King, build 12340).** FruitPlates is made by [Fruitdealer1337](https://github.com/Fruitdealer1337/FruitPlates), and the addon is theirs. This fork is FruitPlates 1.0.1 with a few changes. Report problems with this fork [here](https://github.com/zxxdev/FruitPlates/issues), not to the original author.
 >
-> What it changes, in short (all of it in [CHANGELOG.md](CHANGELOG.md)):
+> What it changes (all of it in [CHANGELOG.md](CHANGELOG.md)):
 >
-> - A unit's GUID is found by name in one step, instead of walking every unit seen in the zone.
-> - A cast bar keeps a cast in progress instead of rebuilding it on every refresh.
-> - The target glow is sent to the client only when it changes.
-> - Earth Shield (every rank) and Sacred Shield as priority buffs.
+> - Less work on every frame when many plates are on screen.
+> - Earth Shield (every rank) and Sacred Shield show as priority buffs.
 > - The plate under the cursor is highlighted, in one of four styles (General).
 > - The plate's border can be coloured per plate type, in every style: the gold of the Rounded styles or the black line of Classic (Border Color, under Nameplate Style).
 >
-> Download this fork from its [releases](https://github.com/zxxdev/FruitPlates/releases/latest). The original repository has no license. This fork credits its author, and it will take its downloads down if they ask.
+> Download this fork from its [releases](https://github.com/zxxdev/FruitPlates/releases/latest): the "Download FruitPlates" link further down is the original's. The original repository has no license. This fork credits its author, and it will take its downloads down if they ask.
 
 **Standalone nameplate addon for World of Warcraft 3.3.5a / WotLK.**
 
