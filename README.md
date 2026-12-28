@@ -1,3 +1,5 @@
+**English** · [Español](README.es.md)
+
 # FruitPlates
 
 > **This is an unofficial fork, for World of Warcraft 3.3.5a (Wrath of the Lich King, build 12340).** FruitPlates is made by [Fruitdealer1337](https://github.com/Fruitdealer1337/FruitPlates), and the addon is theirs. This fork is FruitPlates 1.0.1 with a few changes. Report problems with this fork [here](https://github.com/zxxdev/FruitPlates/issues), not to the original author.
